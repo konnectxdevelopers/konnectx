@@ -23,8 +23,8 @@ export default function MessagesScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
 
-  const loadConversations = useCallback(async () => {
-    setLoading(true);
+  const loadConversations = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const response = await getConversationsRequest(session, { page: 1, limit: 20 });
@@ -33,12 +33,20 @@ export default function MessagesScreen() {
     } catch (requestError) {
       setError(requestError?.message || 'Could not load messages.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [session]);
 
   useEffect(() => {
-    Promise.resolve().then(loadConversations);
+    let active = true;
+    Promise.resolve().then(() => loadConversations());
+    const timer = setInterval(() => {
+      if (active) loadConversations(true);
+    }, 5000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
   }, [loadConversations]);
 
   const loadMore = async () => {

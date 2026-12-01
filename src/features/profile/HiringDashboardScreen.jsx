@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { router } from 'expo-router';
-import { ImageBackground, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '../../auth/AuthProvider';
 import {
@@ -20,6 +20,7 @@ import {
   DashboardAccountTypeSwitcher,
   DashboardDetail,
   DashboardGreeting,
+  DashboardImageBackdrop,
   DashboardLayout,
   DashboardModuleCard,
   DashboardProfileCard,
@@ -126,7 +127,7 @@ export default function HiringDashboardScreen({
 
   const renderHiringHero = () => (
     <View style={styles.heroWrap}>
-      <ImageBackground
+      <DashboardImageBackdrop
         source={dashboardAssets.hiring}
         style={styles.heroImage}
         imageStyle={styles.heroRadius}
@@ -166,7 +167,7 @@ export default function HiringDashboardScreen({
             </View>
           </View>
         </LinearGradient>
-      </ImageBackground>
+      </DashboardImageBackdrop>
     </View>
   );
 

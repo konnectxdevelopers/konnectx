@@ -201,21 +201,33 @@ test('Phase 11 business project posting requires the explicit hiring capability'
   assert.equal(allowed.body.project.clientRole, 'business');
 });
 
-function createProposalPool({ projectStatus = 'published', duplicate = false, roles = ['professional'] } = {}) {
+function createProposalPool({
+  projectStatus = 'published',
+  duplicate = false,
+  roles = ['professional'],
+  visibility = 'public',
+  listingIsPublic = 1,
+  listingVisibility = 'public',
+  listingModerationStatus = 'approved',
+} = {}) {
   const writes = [];
   const project = {
     id: 'project-1',
     client_user_id: 'owner-1',
     status: projectStatus,
     is_active: 1,
+    visibility,
     proposal_deadline: null,
     listing_status: projectStatus,
+    listing_is_public: listingIsPublic,
+    listing_visibility: listingVisibility,
+    listing_moderation_status: listingModerationStatus,
     currency: 'INR',
   };
   const runQuery = async (sql, params = []) => {
     const normalized = sql.replace(/\s+/g, ' ').trim();
     writes.push({ sql: normalized, params });
-    if (normalized.startsWith('SELECT p.client_user_id, p.status, p.is_active, p.proposal_deadline')) {
+    if (normalized.startsWith('SELECT p.client_user_id, p.status, p.is_active, p.visibility')) {
       return [[{ ...project }]];
     }
     if (normalized.startsWith('SELECT id FROM project_proposals') &&
@@ -284,6 +296,29 @@ test('Phase 11 blocks duplicate proposals and proposals to closed projects', asy
   });
   assert.equal(closedResponse.statusCode, 409);
   assert.equal(closedResponse.body.code, 'project_not_open');
+});
+
+test('Phase 11 rejects proposals for private or unapproved projects', async () => {
+  const unavailableProjects = [
+    { visibility: 'private' },
+    { listingIsPublic: 0 },
+    { listingVisibility: 'private' },
+    { listingModerationStatus: 'rejected' },
+  ];
+
+  for (const projectOptions of unavailableProjects) {
+    const pool = createProposalPool(projectOptions);
+    const call = createRouteCaller(pool);
+    const response = await call('post', '/marketplace/projects/:id/proposals', {
+      auth: { userId: 'professional-1' },
+      params: { id: 'project-1' },
+      body: { coverMessage: 'Interested' },
+    });
+
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.body.code, 'project_not_open');
+    assert.equal(pool.writes.some(({ sql }) => sql.startsWith('INSERT INTO project_proposals')), false);
+  }
 });
 
 test('Phase 11 business proposals are disabled unless explicitly enabled', async () => {

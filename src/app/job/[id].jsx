@@ -18,7 +18,10 @@ import {
 } from '../../components/ui';
 import {
   applyToJobRequest,
+  getFavoritesRequest,
   getPublicJobDetailRequest,
+  removeFavoriteRequest,
+  saveFavoriteRequest,
 } from '../../services/marketplace/marketplaceService';
 import { uploadResumeAttachmentRequest } from '../../services/profiles/roleProfileService';
 import { colors, radii, spacing } from '../../theme/tokens';
@@ -41,6 +44,11 @@ export default function JobDetailScreen() {
   const [error, setError] = useState(null);
   const [job, setJob] = useState(null);
   const [myApplication, setMyApplication] = useState(null);
+  const [isSaved, setIsSaved] = useState(false);
+  const [favoriteLoading, setFavoriteLoading] = useState(false);
+  const [favoriteError, setFavoriteError] = useState(null);
+  const canSaveListings = session?.user?.capabilities?.includes('customer') === true;
+  const jobId = job?.id;
 
   const [applyOpen, setApplyOpen] = useState(false);
   const [coverNote, setCoverNote] = useState('');
@@ -65,6 +73,35 @@ export default function JobDetailScreen() {
     }
   }, [id, session]);
 
+  const loadSavedState = useCallback(async () => {
+    if (!session?.token || !canSaveListings || !jobId) return;
+    setFavoriteLoading(true);
+    try {
+      const response = await getFavoritesRequest(session, { limit: 50 });
+      setIsSaved((response.favorites || []).some((item) => item.type === 'job' && item.id === jobId));
+      setFavoriteError(null);
+    } catch (requestError) {
+      setFavoriteError(requestError?.message || 'Could not load saved state.');
+    } finally {
+      setFavoriteLoading(false);
+    }
+  }, [canSaveListings, jobId, session]);
+
+  useEffect(() => {
+    if (!session?.token || !canSaveListings || !jobId) return undefined;
+    let active = true;
+    getFavoritesRequest(session, { limit: 50 })
+      .then((response) => {
+        if (!active) return;
+        setIsSaved((response.favorites || []).some((item) => item.type === 'job' && item.id === jobId));
+        setFavoriteError(null);
+      })
+      .catch((requestError) => {
+        if (active) setFavoriteError(requestError?.message || 'Could not load saved state.');
+      });
+    return () => { active = false; };
+  }, [canSaveListings, jobId, session]);
+
   useEffect(() => {
     if (!id) return undefined;
     let active = true;
@@ -86,11 +123,32 @@ export default function JobDetailScreen() {
     };
   }, [id, session]);
 
+  const toggleSaved = async () => {
+    if (!session?.token || !canSaveListings) return;
+    setFavoriteLoading(true);
+    setFavoriteError(null);
+    try {
+      if (isSaved) {
+        await removeFavoriteRequest(session, 'job', job.id);
+        setIsSaved(false);
+        showToast('Removed from saved items.', 'success');
+      } else {
+        await saveFavoriteRequest(session, 'job', job.id);
+        setIsSaved(true);
+        showToast('Job saved.', 'success');
+      }
+    } catch (requestError) {
+      setFavoriteError(requestError?.message || 'Could not update saved state.');
+    } finally {
+      setFavoriteLoading(false);
+    }
+  };
+
   const handlePickResume = async () => {
     try {
       const doc = await DocumentPicker.getDocumentAsync({
         type: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
-        copyToCacheDirectory: true,
+        copyToCacheDirectory: false,
       });
       if (doc.canceled || !doc.assets?.[0]) return;
       setUploading(true);
@@ -178,6 +236,22 @@ export default function JobDetailScreen() {
             <AppText variant="h4" color={colors.text}>{formatSalary(job)}</AppText>
           </View>
 
+          {favoriteError ? (
+            <>
+              <InlineAlert message={favoriteError} variant="error" />
+              <AppButton loading={favoriteLoading} onPress={loadSavedState} title="Retry saved status" variant="outline" />
+            </>
+          ) : null}
+          {canSaveListings ? (
+            <AppButton
+              icon={isSaved ? 'heart' : 'heart-outline'}
+              loading={favoriteLoading}
+              onPress={toggleSaved}
+              title={isSaved ? 'Remove from Saved' : 'Save Job'}
+              variant={isSaved ? 'secondary' : 'outline'}
+            />
+          ) : null}
+
           <View style={styles.card}>
             <AppText variant="h4" color={colors.text}>Role Overview</AppText>
             <AppText variant="body" color={colors.textSecondary}>{job.description}</AppText>
@@ -240,7 +314,7 @@ export default function JobDetailScreen() {
             placeholder="Share relevant experience and why you are a strong fit..."
             value={coverNote}
           />
-          {(job.applicationQuestions || []).map((question, index) => (
+          {(job?.applicationQuestions || []).map((question, index) => (
             <AppInput
               key={`application-question-${index}`}
               label={question}

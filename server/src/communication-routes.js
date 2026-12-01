@@ -197,8 +197,6 @@ export function registerCommunicationRoutes(router, { pool, config, authenticate
                 c.context_title AS contextTitle, c.created_at AS createdAt,
                 c.last_message_at AS lastMessageAt,
                 peer.user_id AS peerUserId, u.name AS peerName,
-                lm.id AS lastMessageId, lm.body AS lastMessageBody,
-                lm.created_at AS lastMessageCreatedAt,
                 (SELECT COUNT(*) FROM messages unread
                   WHERE unread.conversation_id = c.id
                     AND unread.sender_user_id != ?
@@ -209,27 +207,48 @@ export function registerCommunicationRoutes(router, { pool, config, authenticate
            LEFT JOIN conversation_participants peer
              ON peer.conversation_id = c.id AND peer.user_id != ?
            LEFT JOIN users u ON u.id = peer.user_id
-           LEFT JOIN messages lm ON lm.id = (
-             SELECT latest.id FROM messages latest
-              WHERE latest.conversation_id = c.id
-              ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1
-           )
           ORDER BY COALESCE(c.last_message_at, c.created_at) DESC, c.id DESC
           LIMIT ? OFFSET ?`,
         [req.auth.userId, req.auth.userId, req.auth.userId, limit, offset]
       );
+      let latestMessages = [];
+      if (rows.length) {
+        const conversationIds = rows.map((row) => row.id);
+        const placeholders = conversationIds.map(() => '?').join(', ');
+        const [messageRows] = await pool.query(
+          `SELECT id, conversation_id AS conversationId, body, created_at AS createdAt
+             FROM (
+               SELECT id, conversation_id, body, created_at,
+                      ROW_NUMBER() OVER (
+                        PARTITION BY conversation_id
+                        ORDER BY created_at DESC, id DESC
+                      ) AS message_rank
+                 FROM messages
+                WHERE conversation_id IN (${placeholders})
+             ) ranked_messages
+            WHERE message_rank = 1`,
+          conversationIds
+        );
+        latestMessages = messageRows;
+      }
       const [countRows] = await pool.query(
         'SELECT COUNT(*) AS total FROM conversation_participants WHERE user_id = ?',
         [req.auth.userId]
       );
       const total = Number(countRows[0]?.total || 0);
+      const latestMessagesByConversation = new Map(
+        latestMessages.map((message) => [message.conversationId, message])
+      );
       return res.json({
         conversations: rows.map((row) => ({
           ...row,
+          lastMessageId: latestMessagesByConversation.get(row.id)?.id || null,
+          lastMessageBody: latestMessagesByConversation.get(row.id)?.body || null,
+          lastMessageCreatedAt: latestMessagesByConversation.get(row.id)?.createdAt || null,
           unreadCount: Number(row.unreadCount || 0),
           peerName: row.peerName || 'KonnectX member',
-          lastMessagePreview: row.lastMessageId
-            ? (row.lastMessageBody || 'Attachment').slice(0, 120)
+          lastMessagePreview: latestMessagesByConversation.has(row.id)
+            ? (latestMessagesByConversation.get(row.id).body || 'Attachment').slice(0, 120)
             : null,
         })),
         pagination: { page, limit, total, hasMore: offset + rows.length < total },
@@ -253,15 +272,17 @@ export function registerCommunicationRoutes(router, { pool, config, authenticate
         );
         if (!cursorRows.length) return sendError(res, 400, 'invalid_message_cursor', 'Message cursor is invalid.');
         const cursorDate = cursorRows[0].createdAt;
-        [rows] = await pool.query(
+        const [pageRows] = await pool.query(
           `SELECT id, sender_user_id AS senderUserId, body,
                   delivered_at AS deliveredAt, read_at AS readAt, created_at AS createdAt
              FROM messages
             WHERE conversation_id = ?
               AND (created_at > ? OR (created_at = ? AND id > ?))
-            ORDER BY created_at, id LIMIT 50`,
-          [conversation.id, cursorDate, cursorDate, String(req.query.afterId)]
+            ORDER BY created_at, id LIMIT ?`,
+          [conversation.id, cursorDate, cursorDate, String(req.query.afterId), limit + 1]
         );
+        hasMore = pageRows.length > limit;
+        rows = hasMore ? pageRows.slice(0, limit) : pageRows;
       } else {
         const [pageRows] = await pool.query(
           `SELECT id, sender_user_id AS senderUserId, body,
@@ -472,14 +493,16 @@ export function registerCommunicationRoutes(router, { pool, config, authenticate
         return sendError(res, 400, 'invalid_read_cursor', 'A valid message cursor is required.');
       }
       let cursor;
+      let cursorId;
       if (messageId) {
         const [rows] = await pool.query(
-          `SELECT created_at AS createdAt FROM messages
+          `SELECT id, created_at AS createdAt FROM messages
             WHERE id = ? AND conversation_id = ? LIMIT 1`,
           [messageId, conversation.id]
         );
         if (!rows.length) return sendError(res, 400, 'invalid_read_cursor', 'Message cursor is invalid.');
         cursor = rows[0].createdAt;
+        cursorId = rows[0].id;
       } else {
         const [rows] = await pool.query(
           `SELECT created_at AS createdAt FROM messages
@@ -489,11 +512,17 @@ export function registerCommunicationRoutes(router, { pool, config, authenticate
         cursor = rows[0]?.createdAt;
       }
       if (!cursor) return res.json({ updated: 0 });
+      const readBoundary = cursorId
+        ? '(created_at < ? OR (created_at = ? AND id <= ?))'
+        : 'created_at <= ?';
+      const readParams = cursorId
+        ? [conversation.id, req.auth.userId, cursor, cursor, cursorId]
+        : [conversation.id, req.auth.userId, cursor];
       const [result] = await pool.query(
         `UPDATE messages SET read_at = COALESCE(read_at, UTC_TIMESTAMP(3)),
                              delivered_at = COALESCE(delivered_at, UTC_TIMESTAMP(3))
-          WHERE conversation_id = ? AND sender_user_id != ? AND created_at <= ?`,
-        [conversation.id, req.auth.userId, cursor]
+          WHERE conversation_id = ? AND sender_user_id != ? AND ${readBoundary}`,
+        readParams
       );
       await pool.query(
         `UPDATE conversation_participants
@@ -573,7 +602,15 @@ export function registerCommunicationRoutes(router, { pool, config, authenticate
           WHERE id = ? AND user_id = ?`,
         [req.params.id, req.auth.userId]
       );
-      if (!result.affectedRows) return sendError(res, 404, 'notification_not_found', 'Notification was not found.');
+      if (!result.affectedRows) {
+        const [rows] = await pool.query(
+          'SELECT id FROM notifications WHERE id = ? AND user_id = ? LIMIT 1',
+          [req.params.id, req.auth.userId]
+        );
+        if (!rows.length) {
+          return sendError(res, 404, 'notification_not_found', 'Notification was not found.');
+        }
+      }
       return res.json({ updated: true, isRead: action === 'mark_read' });
     } catch (error) {
       return next(error);
@@ -645,6 +682,38 @@ export function registerCommunicationRoutes(router, { pool, config, authenticate
       return res.json({ category, inAppEnabled: true, emailEnabled, pushEnabled });
     } catch (error) {
       return next(error);
+    }
+  });
+
+  router.patch('/notifications/preferences/push', authenticate, async (req, res, next) => {
+    try {
+      const { enabled } = req.body || {};
+      if (typeof enabled !== 'boolean') {
+        return sendError(res, 400, 'invalid_preferences', 'Choose whether push notifications are enabled.');
+      }
+      if (enabled && !config.notifications?.pushEnabled) {
+        return sendError(res, 409, 'push_not_configured', 'Push notifications are not configured for this app yet.');
+      }
+      const values = NOTIFICATION_CATEGORIES.map(() => '(?, ?, FALSE, ?)').join(', ');
+      const params = NOTIFICATION_CATEGORIES.flatMap((category) => [
+        req.auth.userId,
+        category,
+        enabled,
+      ]);
+      await withTransaction(pool, async (connection) => {
+        await connection.query(
+          `INSERT INTO notification_preferences
+             (user_id, category, email_enabled, push_enabled)
+           VALUES ${values}
+           ON DUPLICATE KEY UPDATE
+             push_enabled = VALUES(push_enabled),
+             updated_at = CURRENT_TIMESTAMP`,
+          params
+        );
+      });
+      return res.json({ updated: true, pushEnabled: enabled });
+    } catch (error) {
+      return errorResponse(res, error, next);
     }
   });
 

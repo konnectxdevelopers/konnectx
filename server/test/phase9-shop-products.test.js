@@ -852,8 +852,17 @@ test('Phase 9: Shop setup, dynamic category products, variants, transactional in
     assert.equal(resumeRes.status, 200);
     const phoneDetailRes = await fetch(`${baseUrl}/api/v1/marketplace/products/${phoneProduct.id}`);
     assert.equal(phoneDetailRes.status, 200);
-    const phoneDetail = (await phoneDetailRes.json()).product;
+    const phoneDetailBody = await phoneDetailRes.json();
+    const phoneDetail = phoneDetailBody.product;
     assert.equal(phoneDetail.variants.length, 1);
+    assert.deepEqual(phoneDetailBody.commerceCapabilities, {
+      cart: true,
+      checkout: true,
+      orders: true,
+      shippingTracking: false,
+      payments: false,
+      note: 'Cart, checkout, and order management are available. Payment provider integration and shipping tracking are not configured.',
+    });
 
     // 9. Customer filters by category + size
     const filteredRes = await fetch(`${baseUrl}/api/v1/marketplace/products?categoryId=${FASHION_CAT_ID}&size=M`);

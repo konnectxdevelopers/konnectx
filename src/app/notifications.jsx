@@ -27,6 +27,7 @@ export default function NotificationsScreen() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savingNotification, setSavingNotification] = useState(null);
   const [error, setError] = useState(null);
 
   const loadNotifications = useCallback(async () => {
@@ -74,6 +75,23 @@ export default function NotificationsScreen() {
       setError(requestError?.message || 'Could not mark notifications as read.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const toggleNotificationRead = async (item) => {
+    setSavingNotification(item.id);
+    setError(null);
+    const action = item.isRead ? 'mark_unread' : 'mark_read';
+    try {
+      await updateNotificationRequest(session, item.id, action);
+      setNotifications((current) => current.map((notification) =>
+        notification.id === item.id ? { ...notification, isRead: !item.isRead } : notification
+      ));
+      setUnreadCount((count) => Math.max(0, count + (item.isRead ? 1 : -1)));
+    } catch (requestError) {
+      setError(requestError?.message || 'Could not update this notification.');
+    } finally {
+      setSavingNotification(null);
     }
   };
 
@@ -126,21 +144,30 @@ export default function NotificationsScreen() {
         <ScrollView contentContainerStyle={styles.content}>
           {error ? <AppText color={colors.danger} variant="caption">{error}</AppText> : null}
           {notifications.map((item) => (
-            <AppPressable
-              accessibilityRole="button"
-              key={item.id}
-              onPress={() => openNotification(item)}
-              style={[styles.card, !item.isRead && styles.unreadCard]}
-            >
-              <View style={styles.heading}>
-                <AppText numberOfLines={1} style={styles.title} variant="h4">{item.title}</AppText>
-                {!item.isRead ? <View style={styles.dot} /> : null}
-              </View>
-              <AppText color={colors.textSecondary} variant="body">{item.body}</AppText>
-              <AppText color={colors.muted} variant="caption">
-                {new Date(item.createdAt).toLocaleString()}
-              </AppText>
-            </AppPressable>
+            <View key={item.id} style={[styles.card, !item.isRead && styles.unreadCard]}>
+              <AppPressable
+                accessibilityRole="button"
+                onPress={() => openNotification(item)}
+                style={styles.cardContent}
+              >
+                <View style={styles.heading}>
+                  <AppText numberOfLines={1} style={styles.title} variant="h4">{item.title}</AppText>
+                  {!item.isRead ? <View style={styles.dot} /> : null}
+                </View>
+                <AppText color={colors.textSecondary} variant="body">{item.body}</AppText>
+                <AppText color={colors.muted} variant="caption">
+                  {new Date(item.createdAt).toLocaleString()}
+                </AppText>
+              </AppPressable>
+              <AppButton
+                disabled={savingNotification === item.id}
+                loading={savingNotification === item.id}
+                onPress={() => toggleNotificationRead(item)}
+                size="sm"
+                title={item.isRead ? 'Mark unread' : 'Mark read'}
+                variant="ghost"
+              />
+            </View>
           ))}
           {!notifications.length ? (
             <EmptyState
@@ -163,6 +190,7 @@ const styles = StyleSheet.create({
   toolbar: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.xs },
   content: { alignSelf: 'center', width: '100%', maxWidth: 680, padding: spacing.lg, gap: spacing.md },
   card: { backgroundColor: colors.surface, borderRadius: radii.lg, borderWidth: 1, borderColor: colors.border, padding: spacing.md, gap: spacing.sm },
+  cardContent: { gap: spacing.sm },
   unreadCard: { borderColor: colors.primary },
   heading: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   title: { flex: 1 },

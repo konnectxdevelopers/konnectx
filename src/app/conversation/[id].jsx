@@ -75,12 +75,20 @@ export default function ConversationScreen() {
   const loadMessages = useCallback(async (initial = false) => {
     if (!conversationId) return;
     try {
-      const query = initial
-        ? { page: 1, limit: 50 }
-        : lastMessageId.current
-          ? { afterId: lastMessageId.current }
-          : { page: 1, limit: 50 };
-      const response = await getMessagesRequest(session, conversationId, query);
+      let response;
+      if (!initial && lastMessageId.current) {
+        let afterId = lastMessageId.current;
+        let incoming = [];
+        do {
+          response = await getMessagesRequest(session, conversationId, { afterId, limit: 50 });
+          const batch = response.messages || [];
+          incoming = incoming.concat(batch);
+          if (batch.length) afterId = batch[batch.length - 1].id;
+        } while (response.pagination?.hasMore && response.messages?.length);
+        response = { ...response, messages: incoming };
+      } else {
+        response = await getMessagesRequest(session, conversationId, { page: 1, limit: 50 });
+      }
       setConversation(response.conversation || null);
       if (initial) {
         setMessages(response.messages || []);

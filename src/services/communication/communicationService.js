@@ -107,6 +107,14 @@ export async function updateNotificationPreferenceRequest(session, preference) {
   });
 }
 
+export async function updateAllPushPreferencesRequest(session, enabled) {
+  return apiRequest('/api/v1/notifications/preferences/push', {
+    method: 'PATCH',
+    headers: authHeaders(session),
+    body: jsonBody({ enabled }),
+  });
+}
+
 export async function getNotificationDevicesRequest(session) {
   return apiRequest('/api/v1/notifications/devices', { headers: authHeaders(session) });
 }

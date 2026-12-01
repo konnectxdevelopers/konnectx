@@ -1060,7 +1060,8 @@ export function registerProjectsProposalsRoutes(router, { pool, config, authenti
       if (!proposerCheck.ok) return sendError(res, proposerCheck.status, proposerCheck.code, proposerCheck.message);
 
       const [projRows] = await pool.query(
-        `SELECT p.*, ml.status AS listing_status
+        `SELECT p.*, ml.status AS listing_status, ml.is_public AS listing_is_public,
+                ml.visibility AS listing_visibility, ml.moderation_status AS listing_moderation_status
            FROM freelance_projects p
            LEFT JOIN marketplace_listings ml ON ml.id = p.id AND ml.listing_type = 'freelance_project'
           WHERE p.id = ? AND p.status != 'deleted'
@@ -1073,7 +1074,15 @@ export function registerProjectsProposalsRoutes(router, { pool, config, authenti
       if (proj.client_user_id === req.auth.userId) {
         return sendError(res, 400, 'cannot_propose_own_project', 'You cannot submit a proposal to your own project.');
       }
-      if (proj.status !== 'published' || !proj.is_active || proj.listing_status !== 'published') {
+      if (
+        proj.status !== 'published' ||
+        !proj.is_active ||
+        proj.visibility !== 'public' ||
+        proj.listing_status !== 'published' ||
+        !proj.listing_is_public ||
+        proj.listing_visibility !== 'public' ||
+        !['not_required', 'approved'].includes(proj.listing_moderation_status)
+      ) {
         return sendError(res, 409, 'project_not_open', 'This project is closed, awarded, or no longer accepting proposals.');
       }
       if (isDatePast(proj.proposal_deadline)) {
@@ -1184,8 +1193,9 @@ export function registerProjectsProposalsRoutes(router, { pool, config, authenti
 
       await withTransaction(pool, async (connection) => {
         const [lockedProjects] = await connection.query(
-          `SELECT p.client_user_id, p.status, p.is_active, p.proposal_deadline,
-                  ml.status AS listing_status
+          `SELECT p.client_user_id, p.status, p.is_active, p.visibility, p.proposal_deadline,
+                  ml.status AS listing_status, ml.is_public AS listing_is_public,
+                  ml.visibility AS listing_visibility, ml.moderation_status AS listing_moderation_status
              FROM freelance_projects p
              LEFT JOIN marketplace_listings ml ON ml.id = p.id AND ml.listing_type = 'freelance_project'
             WHERE p.id = ? AND p.status != 'deleted'
@@ -1195,7 +1205,11 @@ export function registerProjectsProposalsRoutes(router, { pool, config, authenti
         const lockedProject = lockedProjects[0];
         if (!lockedProject || lockedProject.client_user_id === req.auth.userId ||
             lockedProject.status !== 'published' || !lockedProject.is_active ||
-            lockedProject.listing_status !== 'published' || isDatePast(lockedProject.proposal_deadline)) {
+            lockedProject.visibility !== 'public' ||
+            lockedProject.listing_status !== 'published' || !lockedProject.listing_is_public ||
+            lockedProject.listing_visibility !== 'public' ||
+            !['not_required', 'approved'].includes(lockedProject.listing_moderation_status) ||
+            isDatePast(lockedProject.proposal_deadline)) {
           const error = new Error('Project is no longer accepting proposals.');
           error.code = 'PROJECT_NOT_OPEN';
           throw error;

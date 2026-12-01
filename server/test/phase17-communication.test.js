@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   decryptDeviceToken,
   encryptDeviceToken,
+  NOTIFICATION_CATEGORIES,
   processNotificationDeliveries,
 } from '../src/communication-service.js';
 import { registerCommunicationRoutes } from '../src/communication-routes.js';
@@ -60,6 +61,7 @@ function createCommunicationPool() {
   const messages = new Map();
   const notifications = [];
   const notificationDeliveries = [];
+  const notificationPreferenceWrites = [];
   const pool = {
     interactions,
     conversations,
@@ -67,6 +69,7 @@ function createCommunicationPool() {
     messages,
     notifications,
     notificationDeliveries,
+    notificationPreferenceWrites,
     async query(sql, params = []) {
       const normalized = sql.replace(/\s+/g, ' ').trim();
       if (normalized.startsWith('SELECT c.id, c.context_type, c.context_id')) {
@@ -197,6 +200,10 @@ function createCommunicationPool() {
             notificationDeliveries.push(params);
             return [{ affectedRows: 1 }];
           }
+          if (normalized.startsWith('INSERT INTO notification_preferences')) {
+            notificationPreferenceWrites.push({ sql: normalized, params });
+            return [{ affectedRows: NOTIFICATION_CATEGORIES.length }];
+          }
           throw new Error(`Unexpected Phase 17 transaction SQL: ${normalized}`);
         },
         async beginTransaction() {},
@@ -260,6 +267,64 @@ test('nonparticipants cannot read conversations and message sends are idempotent
   assert.equal(pool.notifications[0][5], 'You received a new message.');
 });
 
+test('conversation list fetches latest messages separately for the current page', async () => {
+  const queries = [];
+  const pool = {
+    async query(sql, params = []) {
+      const normalized = sql.replace(/\s+/g, ' ').trim();
+      queries.push({ normalized, params });
+      if (normalized.startsWith('SELECT c.id, c.context_type AS contextType')) {
+        return [[{
+          id: 'conversation-2',
+          contextType: 'enquiry',
+          contextId: 'enquiry-2',
+          contextTitle: 'Second enquiry',
+          createdAt: '2025-01-02 10:00:00',
+          lastMessageAt: '2025-01-02 11:00:00',
+          peerUserId: 'owner-2',
+          peerName: 'Owner Two',
+          unreadCount: '3',
+        }]];
+      }
+      if (normalized.startsWith('SELECT id, conversation_id AS conversationId')) {
+        assert.match(normalized, /ROW_NUMBER\(\) OVER/);
+        assert.match(normalized, /WHERE conversation_id IN \(\?\)/);
+        return [[{
+          id: 'message-2',
+          conversationId: 'conversation-2',
+          body: 'Latest message',
+          createdAt: '2025-01-02 11:00:00',
+        }]];
+      }
+      if (normalized.startsWith('SELECT COUNT(*) AS total FROM conversation_participants')) {
+        return [[{ total: 2 }]];
+      }
+      throw new Error(`Unexpected conversation-list SQL: ${normalized}`);
+    },
+  };
+  const response = await createRouteCaller(pool)(
+    'GET',
+    '/messages/conversations',
+    {
+      auth: { userId: 'customer-1' },
+      query: { page: '2', limit: '1' },
+    }
+  );
+
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.body.conversations[0].lastMessageId, 'message-2');
+  assert.equal(response.body.conversations[0].lastMessagePreview, 'Latest message');
+  assert.equal(response.body.conversations[0].unreadCount, 3);
+  assert.deepEqual(response.body.pagination, {
+    page: 2,
+    limit: 1,
+    total: 2,
+    hasMore: false,
+  });
+  assert.doesNotMatch(queries[0].normalized, /LEFT JOIN messages lm/);
+  assert.deepEqual(queries[1].params, ['conversation-2']);
+});
+
 test('notification lists are scoped to the authenticated user and push stays disabled until configured', async () => {
   const pool = createCommunicationPool();
   const call = createRouteCaller(pool);
@@ -282,6 +347,44 @@ test('notification lists are scoped to the authenticated user and push stays dis
     body: { token: 'ExponentPushToken[test-token]', platform: 'android' },
   });
   assert.equal(tokenResult.statusCode, 503);
+});
+
+test('first push opt-in enables every category for the authenticated user', async () => {
+  const pool = createCommunicationPool();
+  const configured = {
+    ...config,
+    notifications: { ...config.notifications, pushEnabled: true },
+  };
+  const enabled = await createRouteCaller(pool, configured)(
+    'PATCH',
+    '/notifications/preferences/push',
+    {
+      auth: { userId: 'customer-1' },
+      body: { enabled: true, userId: 'spoofed' },
+    }
+  );
+  const blocked = await createRouteCaller(pool)(
+    'PATCH',
+    '/notifications/preferences/push',
+    {
+      auth: { userId: 'customer-1' },
+      body: { enabled: true },
+    }
+  );
+
+  assert.equal(enabled.statusCode, 200);
+  assert.deepEqual(enabled.body, { updated: true, pushEnabled: true });
+  assert.equal(blocked.statusCode, 409);
+  assert.equal(pool.notificationPreferenceWrites.length, 1);
+  const { sql, params } = pool.notificationPreferenceWrites[0];
+  assert.match(sql, /ON DUPLICATE KEY UPDATE push_enabled = VALUES\(push_enabled\)/);
+  assert.equal(params.length, NOTIFICATION_CATEGORIES.length * 3);
+  assert.deepEqual(
+    params.filter((_, index) => index % 3 === 1).sort(),
+    [...NOTIFICATION_CATEGORIES].sort()
+  );
+  assert.ok(params.filter((_, index) => index % 3 === 0).every((userId) => userId === 'customer-1'));
+  assert.ok(params.filter((_, index) => index % 3 === 2).every((value) => value === true));
 });
 
 test('push tokens are encrypted at rest and decrypt only with the application secret', () => {
@@ -498,4 +601,161 @@ test('push receipt handling surfaces database failures', async () => {
     }),
     /receipt database write failed/
   );
+});
+
+test('message polling exposes another page when more than one batch arrived', async () => {
+  const cursorDate = new Date('2026-03-01T10:00:00.000Z');
+  const nextMessages = Array.from({ length: 51 }, (_, index) => ({
+    id: `message-${String(index).padStart(3, '0')}`,
+    senderUserId: 'peer-1',
+    body: `Message ${index}`,
+    deliveredAt: null,
+    readAt: null,
+    createdAt: new Date(cursorDate.getTime() + (index + 1) * 1000),
+  }));
+  let requestedLimit;
+  const pool = {
+    async query(sql, params = []) {
+      const normalized = sql.replace(/\s+/g, ' ').trim();
+      if (normalized.startsWith('SELECT c.id, c.context_type, c.context_id')) {
+        return [[{
+          id: 'conversation-1',
+          context_type: 'enquiry',
+          context_id: 'enquiry-1',
+          context_title: 'Enquiry',
+        }]];
+      }
+      if (normalized.startsWith('SELECT created_at AS createdAt FROM messages')) {
+        return [[{ createdAt: cursorDate }]];
+      }
+      if (normalized.includes('AND (created_at > ? OR (created_at = ? AND id > ?))')) {
+        requestedLimit = params[4];
+        return [nextMessages];
+      }
+      if (normalized.startsWith('SELECT id, message_id AS messageId')) return [[]];
+      if (normalized.startsWith('UPDATE messages SET delivered_at')) return [{ affectedRows: 50 }];
+      throw new Error(`Unexpected message pagination SQL: ${normalized}`);
+    },
+  };
+  const response = await createRouteCaller(pool)(
+    'GET',
+    '/messages/conversations/:id/messages',
+    {
+      auth: { userId: 'customer-1' },
+      params: { id: 'conversation-1' },
+      query: { afterId: 'message-cursor', limit: '50' },
+    }
+  );
+
+  assert.equal(requestedLimit, 51);
+  assert.equal(response.body.messages.length, 50);
+  assert.equal(response.body.pagination.hasMore, true);
+});
+
+test('read cursor does not mark later messages in the same timestamp as read', async () => {
+  const cursorDate = new Date('2026-03-01T10:00:00.000Z');
+  let updateSql;
+  let updateParams;
+  const pool = {
+    async query(sql, params = []) {
+      const normalized = sql.replace(/\s+/g, ' ').trim();
+      if (normalized.startsWith('SELECT c.id, c.context_type, c.context_id')) {
+        return [[{
+          id: 'conversation-1',
+          context_type: 'enquiry',
+          context_id: 'enquiry-1',
+          context_title: 'Enquiry',
+        }]];
+      }
+      if (normalized.startsWith('SELECT id, created_at AS createdAt FROM messages')) {
+        return [[{ id: 'message-cursor', createdAt: cursorDate }]];
+      }
+      if (normalized.startsWith('UPDATE messages SET read_at')) {
+        updateSql = normalized;
+        updateParams = params;
+        return [{ affectedRows: 1 }];
+      }
+      if (normalized.startsWith('UPDATE conversation_participants')) return [{ affectedRows: 1 }];
+      throw new Error(`Unexpected read cursor SQL: ${normalized}`);
+    },
+  };
+  const response = await createRouteCaller(pool)(
+    'POST',
+    '/messages/conversations/:id/read',
+    {
+      auth: { userId: 'customer-1' },
+      params: { id: 'conversation-1' },
+      body: { messageId: 'message-cursor' },
+    }
+  );
+
+  assert.equal(response.body.updated, 1);
+  assert.match(updateSql, /created_at < \? OR \(created_at = \? AND id <= \?\)/);
+  assert.equal(updateParams[updateParams.length - 1], 'message-cursor');
+});
+
+test('message attachment URLs are not looked up for nonparticipants', async () => {
+  let attachmentLookups = 0;
+  const pool = {
+    async query(sql, params = []) {
+      const normalized = sql.replace(/\s+/g, ' ').trim();
+      if (normalized.startsWith('SELECT c.id, c.context_type, c.context_id')) {
+        return [params[0] === 'customer-1' ? [{
+          id: 'conversation-1',
+          context_type: 'enquiry',
+          context_id: 'enquiry-1',
+          context_title: 'Enquiry',
+        }] : []];
+      }
+      if (normalized.startsWith('SELECT ma.object_key AS objectKey')) {
+        attachmentLookups += 1;
+        return [[{ objectKey: 'private/customer/file.pdf' }]];
+      }
+      throw new Error(`Unexpected attachment authorization SQL: ${normalized}`);
+    },
+  };
+  const response = await createRouteCaller(pool)(
+    'GET',
+    '/messages/conversations/:id/attachments/:attachmentId/url',
+    {
+      auth: { userId: 'outsider' },
+      params: { id: 'conversation-1', attachmentId: 'attachment-1' },
+    }
+  );
+
+  assert.equal(response.statusCode, 404);
+  assert.equal(attachmentLookups, 0);
+});
+
+test('marking an already-unread notification unread is idempotent and remains user-scoped', async () => {
+  const pool = {
+    async query(sql, params = []) {
+      const normalized = sql.replace(/\s+/g, ' ').trim();
+      if (normalized.startsWith('UPDATE notifications SET read_at = NULL')) {
+        return [{ affectedRows: 0 }];
+      }
+      if (normalized.startsWith('SELECT id FROM notifications WHERE id = ? AND user_id = ?')) {
+        return [params[0] === 'notice-1' && params[1] === 'customer-1'
+          ? [{ id: 'notice-1' }]
+          : []];
+      }
+      throw new Error(`Unexpected notification update SQL: ${normalized}`);
+    },
+  };
+  const call = createRouteCaller(pool);
+
+  const repeated = await call('PATCH', '/notifications/:id', {
+    auth: { userId: 'customer-1' },
+    params: { id: 'notice-1' },
+    body: { action: 'mark_unread' },
+  });
+  const privateToOtherUser = await call('PATCH', '/notifications/:id', {
+    auth: { userId: 'outsider' },
+    params: { id: 'notice-1' },
+    body: { action: 'mark_unread' },
+  });
+
+  assert.equal(repeated.statusCode, 200);
+  assert.equal(repeated.body.isRead, false);
+  assert.equal(privateToOtherUser.statusCode, 404);
 });

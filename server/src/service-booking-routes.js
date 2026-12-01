@@ -145,6 +145,21 @@ function timeToMinutes(value) {
   return match ? Number(match[1]) * 60 + Number(match[2]) : null;
 }
 
+function normalizeLocationPhrase(value) {
+  return String(value || '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu)
+    ?.join(' ') || '';
+}
+
+function addressContainsLocationPhrase(address, phrase) {
+  const normalizedAddress = normalizeLocationPhrase(address);
+  const normalizedPhrase = normalizeLocationPhrase(phrase);
+  return Boolean(normalizedPhrase) &&
+    ` ${normalizedAddress} `.includes(` ${normalizedPhrase} `);
+}
+
 function localTime(minutes) {
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 }
@@ -161,8 +176,8 @@ async function loadService(connection, serviceId, { lock = false } = {}) {
        FROM services s
        LEFT JOIN service_pricing p ON p.service_id = s.id
        LEFT JOIN marketplace_listings ml ON ml.id = s.id AND ml.listing_type = 'service'
-      WHERE s.id = ?${lock ? ' FOR UPDATE' : ''}
-      LIMIT 1`,
+      WHERE s.id = ?
+      LIMIT 1${lock ? ' FOR UPDATE' : ''}`,
     [serviceId]
   );
   return rows[0] || null;
@@ -372,7 +387,7 @@ function mapBooking(row) {
 
 async function loadBooking(connection, id, lock = false) {
   const [rows] = await connection.query(
-    `SELECT * FROM service_bookings WHERE id = ?${lock ? ' FOR UPDATE' : ''} LIMIT 1`,
+    `SELECT * FROM service_bookings WHERE id = ? LIMIT 1${lock ? ' FOR UPDATE' : ''}`,
     [id]
   );
   return rows[0] || null;
@@ -535,7 +550,7 @@ export function registerServiceBookingRoutes(router, { pool, authenticate }) {
             [service.id]
           );
           if (coverage.length && !coverage.some((item) =>
-            serviceLocation.toLocaleLowerCase().includes(String(item.city).toLocaleLowerCase())
+            addressContainsLocationPhrase(serviceLocation, item.city)
           )) {
             const error = new Error('The address must be within the provider service area.');
             error.code = 'OUTSIDE_SERVICE_AREA';

@@ -24,6 +24,7 @@ PHASE_3_SUMMARY.txt
 *.p12
 *.key
 *.mobileprovision
+*firebase-adminsdk*.json
 
 # Metro
 .metro-health-check*

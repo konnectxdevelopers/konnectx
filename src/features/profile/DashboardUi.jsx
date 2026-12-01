@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Animated,
   Image,
-  ImageBackground,
   Platform,
   RefreshControl,
   ScrollView,
@@ -32,6 +31,25 @@ import { useAuth } from '../../auth/AuthProvider';
 import { getMediaUrlRequest } from '../../services/profiles/roleProfileService';
 import useResponsive from '../../theme/useResponsive';
 import { colors, gradients, motion, radii, shadows, spacing } from '../../theme/tokens';
+
+export function DashboardImageBackdrop({
+  source,
+  style,
+  imageStyle,
+  resizeMode = 'cover',
+  children,
+}) {
+  return (
+    <View style={style}>
+      <Image
+        resizeMode={resizeMode}
+        source={source}
+        style={[StyleSheet.absoluteFill, imageStyle]}
+      />
+      {children}
+    </View>
+  );
+}
 
 /**
  * Shared chrome for the four role dashboards. Content is constrained to a
@@ -274,7 +292,7 @@ export function DashboardHero({
           imageStyle={styles.heroImage}
         />
       ) : (
-        <ImageBackground
+        <DashboardImageBackdrop
           imageStyle={styles.heroImage}
           resizeMode="cover"
           source={image}
@@ -413,7 +431,7 @@ export function DashboardCategoryCard({ image, title, subtitle, onPress, style }
       scaleTo={0.97}
       style={[styles.categoryCard, style]}
     >
-      <ImageBackground
+      <DashboardImageBackdrop
         imageStyle={styles.categoryImage}
         resizeMode="cover"
         source={image}
@@ -435,7 +453,7 @@ export function DashboardCategoryCard({ image, title, subtitle, onPress, style }
             </AppText>
           </View>
         </LinearGradient>
-      </ImageBackground>
+      </DashboardImageBackdrop>
     </AppPressable>
   );
 }
@@ -461,7 +479,7 @@ export function DashboardModuleCard({
   if (image) {
     return (
       <View style={[styles.moduleCard, compact && styles.moduleCardCompact]}>
-        <ImageBackground
+        <DashboardImageBackdrop
           imageStyle={styles.moduleImage}
           resizeMode="cover"
           source={image}

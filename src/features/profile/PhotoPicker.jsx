@@ -18,8 +18,7 @@ const PICKER_OPTIONS = {
 };
 
 /**
- * Profile photo UI. The picked image stays on the device: no upload happens
- * until a storage endpoint is configured, and the screen says so explicitly.
+ * Shows a local preview; the profile form uploads the photo when it saves.
  */
 export default function PhotoPicker({ uri, name, onChange, onError }) {
   const { t } = useLocale();

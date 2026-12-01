@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { router } from 'expo-router';
-import { Image, ImageBackground, StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '../../auth/AuthProvider';
 import {
@@ -19,6 +19,7 @@ import useProviderServices from '../marketplace/useProviderServices';
 import {
   DashboardAccountTypeSwitcher,
   DashboardDetail,
+  DashboardImageBackdrop,
   DashboardLayout,
   DashboardModuleCard,
   DashboardProfileCard,
@@ -157,7 +158,7 @@ export default function BusinessDashboardScreen({
 
   const renderBrandHeader = () => (
     <View style={styles.brandCard}>
-      <ImageBackground
+      <DashboardImageBackdrop
         source={dashboardAssets.business}
         style={styles.coverImage}
         imageStyle={styles.coverRadius}
@@ -172,7 +173,7 @@ export default function BusinessDashboardScreen({
             </View>
           ) : null}
         </LinearGradient>
-      </ImageBackground>
+      </DashboardImageBackdrop>
 
       <View style={styles.brandBody}>
         <View style={styles.logoWrap}>

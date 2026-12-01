@@ -29,6 +29,14 @@ export default function NotificationResponseBridge() {
 
     import('expo-notifications').then((Notifications) => {
       if (!active) return;
+      Notifications.setNotificationHandler({
+        handleNotification: async () => ({
+          shouldPlaySound: false,
+          shouldSetBadge: false,
+          shouldShowBanner: true,
+          shouldShowList: true,
+        }),
+      });
       subscription = Notifications.addNotificationResponseReceivedListener((response) =>
         handleResponse(response, Notifications)
       );

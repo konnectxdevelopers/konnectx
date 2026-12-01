@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "448741419659",
+    "project_id": "konnectx-62b0d",
+    "storage_bucket": "konnectx-62b0d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:448741419659:android:97e156686186debcd0028e",
+        "android_client_info": {
+          "package_name": "com.konnectxdevelopers.konnectx"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAi6nagVeqH2fdlQoLFJoDk4Chbml5fV7k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

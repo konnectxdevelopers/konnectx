@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { router } from 'expo-router';
-import { Image, ImageBackground, ScrollView, StyleSheet, View } from 'react-native';
+import { router, useIsFocused } from 'expo-router';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '../../auth/AuthProvider';
 import {
@@ -42,6 +42,7 @@ import {
   DashboardAccountTypeSwitcher,
   DashboardDetail,
   DashboardGreeting,
+  DashboardImageBackdrop,
   DashboardLayout,
   DashboardModuleCard,
   DashboardProfileCard,
@@ -240,6 +241,7 @@ export default function CustomerDashboardScreen({
     error: null,
   });
   const { session } = useAuth();
+  const isFocused = useIsFocused();
   const [favorites, setFavorites] = useState([]);
   const [favoritePagination, setFavoritePagination] = useState(null);
   const [favoritesLoadingMore, setFavoritesLoadingMore] = useState(false);
@@ -251,13 +253,14 @@ export default function CustomerDashboardScreen({
   const [enquiryError, setEnquiryError] = useState(null);
 
   useEffect(() => {
-    if (!session?.token) return;
+    if (!isFocused || !session?.token) return undefined;
     let active = true;
     getFavoritesRequest(session, { page: 1, limit: 50 })
       .then((response) => {
         if (active) {
           setFavorites(response.favorites || []);
           setFavoritePagination(response.pagination || null);
+          setFavoriteError(null);
         }
       })
       .catch((requestError) => {
@@ -266,7 +269,7 @@ export default function CustomerDashboardScreen({
     return () => {
       active = false;
     };
-  }, [refreshKey, session]);
+  }, [isFocused, refreshKey, session]);
 
   const loadMoreFavorites = async () => {
     if (!favoritePagination?.hasMore || favoritesLoadingMore) return;
@@ -341,15 +344,23 @@ export default function CustomerDashboardScreen({
           title={isSaved ? 'Saved' : 'Save'}
           variant={isSaved ? 'secondary' : 'outline'}
         />
-        <AppButton
-          onPress={() => {
-            setEnquiryTarget({ type, id });
-            setEnquiryError(null);
-            setContactPreference('in_app');
-          }}
-          size="sm"
-          title="Enquire"
-        />
+        {type === 'job' ? (
+          <AppButton
+            onPress={() => router.push(`/job/${id}`)}
+            size="sm"
+            title="Apply"
+          />
+        ) : (
+          <AppButton
+            onPress={() => {
+              setEnquiryTarget({ type, id });
+              setEnquiryError(null);
+              setContactPreference('in_app');
+            }}
+            size="sm"
+            title="Enquire"
+          />
+        )}
       </View>
     );
   };
@@ -1402,7 +1413,7 @@ export default function CustomerDashboardScreen({
           scaleTo={0.96}
           style={styles.categoryCard}
         >
-          <ImageBackground
+          <DashboardImageBackdrop
             source={category.imageUrl
               ? { uri: category.imageUrl }
               : dashboardArtworkForCategory(category.name)}
@@ -1417,7 +1428,7 @@ export default function CustomerDashboardScreen({
                 {category.name}
               </AppText>
             </LinearGradient>
-          </ImageBackground>
+          </DashboardImageBackdrop>
         </AppPressable>
       ))}
     </ScrollView>
@@ -1530,7 +1541,7 @@ export default function CustomerDashboardScreen({
       scaleTo={0.985}
       style={styles.heroWrap}
     >
-      <ImageBackground
+      <DashboardImageBackdrop
         source={dashboardAssets.customer}
         style={styles.heroImage}
         imageStyle={styles.heroImageRadius}
@@ -1561,7 +1572,7 @@ export default function CustomerDashboardScreen({
             </View>
           </View>
         </LinearGradient>
-      </ImageBackground>
+      </DashboardImageBackdrop>
     </AppPressable>
   );
 

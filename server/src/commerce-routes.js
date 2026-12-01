@@ -248,7 +248,7 @@ async function resolveStockSelection(connection, product, variantId, lock = fals
   };
 }
 
-async function loadCartRows(queryable, cartId) {
+async function loadCartRows(queryable, cartId, { lock = false } = {}) {
   const [rows] = await queryable.query(
     `SELECT ci.id, ci.product_id, ci.variant_id, ci.variant_key, ci.quantity,
             p.name, p.seller_user_id, p.status AS product_status,
@@ -275,7 +275,7 @@ async function loadCartRows(queryable, cartId) {
        LEFT JOIN marketplace_listings bml
          ON bml.id = bp.listing_id AND bml.listing_type = 'business_profile'
       WHERE ci.cart_id = ?
-      ORDER BY ci.created_at ASC`,
+      ORDER BY ci.created_at ASC${lock ? ' FOR UPDATE' : ''}`,
     [cartId]
   );
   return rows.map((row) => {
@@ -550,7 +550,7 @@ async function updateStock(connection, item, delta, reason, actorId, orderId = n
 async function cartFingerprint(connection, cartId) {
   const [rows] = await connection.query(
     `SELECT product_id, variant_key, quantity FROM commerce_cart_items
-      WHERE cart_id = ? ORDER BY product_id, variant_key`,
+      WHERE cart_id = ? ORDER BY product_id, variant_key FOR UPDATE`,
     [cartId]
   );
   return { rows, fingerprint: hash(rows.map((row) => ({
@@ -918,7 +918,7 @@ export function registerCommerceRoutes(router, { pool, authenticate, paymentProv
         const [lockedExistingOrders] = await connection.query(
           `SELECT id, request_hash, cart_fingerprint
              FROM commerce_orders
-            WHERE customer_user_id = ? AND idempotency_key = ? LIMIT 1`,
+            WHERE customer_user_id = ? AND idempotency_key = ? LIMIT 1 FOR UPDATE`,
           [req.auth.userId, idempotencyKey.trim()]
         );
         if (lockedExistingOrders.length) {
@@ -934,7 +934,7 @@ export function registerCommerceRoutes(router, { pool, authenticate, paymentProv
         }
         const fingerprint = await cartFingerprint(connection, cart.id);
         if (!fingerprint.rows.length) fail(409, 'empty_cart', 'Add products to your cart before checking out.');
-        const cartItems = await loadCartRows(connection, cart.id);
+        const cartItems = await loadCartRows(connection, cart.id, { lock: true });
         if (cartItems.some((item) => !item.isAvailable)) {
           fail(409, 'cart_item_unavailable', 'Remove unavailable or out-of-stock products before checking out.');
         }
@@ -1112,7 +1112,11 @@ export function registerCommerceRoutes(router, { pool, authenticate, paymentProv
       return res.status(result.replay ? 200 : 201).json({
         order,
         idempotentReplay: result.replay,
-        paymentReady: Boolean(paymentProvider),
+        paymentReady: Boolean(
+          paymentProvider &&
+          typeof paymentProvider.createPayment === 'function' &&
+          order.totalAmount !== null
+        ),
       });
     } catch (error) {
       return handleError(res, error, next);

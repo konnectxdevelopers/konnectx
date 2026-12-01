@@ -183,7 +183,11 @@ export async function getMarketplaceSectionsRequest() {
 }
 
 export async function getMarketplaceCategoryTreeRequest(section) {
-  return apiRequest(`/api/v1/categories/tree${buildQuery({ section })}`);
+  const response = await apiRequest(`/api/v1/categories/tree${buildQuery({ section })}`);
+  return {
+    ...response,
+    tree: response.tree || response.categories || [],
+  };
 }
 
 export async function listProductsRequest(params = {}) {

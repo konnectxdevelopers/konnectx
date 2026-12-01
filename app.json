@@ -1,5 +1,6 @@
 {
   "expo": {
+    "owner": "konnectxdevelopers",
     "name": "konnectx",
     "slug": "konnectx",
     "version": "1.0.0",
@@ -11,10 +12,12 @@
       "supportsTablet": true
     },
     "android": {
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/logname.png"
-      }
+      },
+      "package": "com.konnectxdevelopers.konnectx"
     },
     "web": {
       "favicon": "./assets/logo.png"
@@ -33,7 +36,15 @@
       ]
     ],
     "extra": {
-      "apiUrl": "http://localhost:4000"
+      "apiUrl": "http://localhost:4000",
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "789f1979-94ae-4f2f-a835-ec626a8a638a"
+      }
     }
   }
 }

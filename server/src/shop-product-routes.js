@@ -2883,13 +2883,13 @@ export function registerShopProductRoutes(router, { pool, config, authenticate }
               deliveryEnabled: Boolean(row.loc_delivery_enabled),
             }
           : null,
-        futureCapabilities: {
-          cart: false,
-          checkout: false,
-          orders: false,
+        commerceCapabilities: {
+          cart: true,
+          checkout: true,
+          orders: true,
           shippingTracking: false,
           payments: false,
-          note: 'Online cart, checkout, payment, and order tracking will arrive in a future commerce phase. Contact or enquire directly with the shop.',
+          note: 'Cart, checkout, and order management are available. Payment provider integration and shipping tracking are not configured.',
         },
       });
     } catch (error) {

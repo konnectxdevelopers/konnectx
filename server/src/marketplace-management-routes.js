@@ -8,6 +8,7 @@ import {
   normalizeListingType,
   syncMarketplaceListing,
   syncMarketplaceListingStatus,
+  toCategorySection,
 } from './marketplace-listings.js';
 
 const SECTION_TYPES = new Set([
@@ -777,7 +778,8 @@ export function registerMarketplaceManagementRoutes(router, { pool, authenticate
         return sendError(res, 403, 'forbidden_role', 'Only customer accounts can save favorites.');
       }
       const { type, id } = req.body || {};
-      if (!SECTION_TYPES.has(type) || typeof id !== 'string' || !id.trim()) {
+      const listingType = toCategorySection(type);
+      if (!SECTION_TYPES.has(type) || !listingType || typeof id !== 'string' || !id.trim()) {
         return sendError(res, 400, 'validation_error', 'A valid listing type and ID are required.');
       }
       const ownerId = await publicListingOwner(pool, type, id);
@@ -787,9 +789,9 @@ export function registerMarketplaceManagementRoutes(router, { pool, authenticate
       }
       await pool.query(
         `INSERT IGNORE INTO favorites (user_id, listing_type, listing_id) VALUES (?, ?, ?)`,
-        [req.auth.userId, type, id]
+        [req.auth.userId, listingType, id]
       );
-      return res.status(201).json({ saved: true, type, id });
+      return res.status(201).json({ saved: true, type: listingType, id });
     } catch (error) {
       return next(error);
     }
@@ -876,7 +878,8 @@ export function registerMarketplaceManagementRoutes(router, { pool, authenticate
         return sendError(res, 403, 'forbidden_role', 'Only customer accounts can send enquiries.');
       }
       const { type, id, message, contactPreference = 'in_app' } = req.body || {};
-      if (!SECTION_TYPES.has(type) || typeof id !== 'string' || !id.trim()) {
+      const listingType = toCategorySection(type);
+      if (!SECTION_TYPES.has(type) || !listingType || typeof id !== 'string' || !id.trim()) {
         return sendError(res, 400, 'validation_error', 'A valid listing type and ID are required.');
       }
       if (!['in_app', 'email', 'phone'].includes(contactPreference)) {
@@ -900,7 +903,7 @@ export function registerMarketplaceManagementRoutes(router, { pool, authenticate
           `INSERT INTO enquiries (
              id, sender_user_id, listing_type, listing_id, owner_user_id, message, contact_preference
            ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [enquiryId, req.auth.userId, type, id, ownerId, message.trim(), contactPreference]
+          [enquiryId, req.auth.userId, listingType, id, ownerId, message.trim(), contactPreference]
         );
         await enqueueUserNotification(connection, {
           userId: ownerId,
@@ -915,7 +918,7 @@ export function registerMarketplaceManagementRoutes(router, { pool, authenticate
         });
       });
       return res.status(201).json({
-        enquiry: { id: enquiryId, type, listingId: id, status: 'open', contactPreference },
+        enquiry: { id: enquiryId, type: listingType, listingId: id, status: 'open', contactPreference },
       });
     } catch (error) {
       if (error.status) return sendError(res, error.status, error.code, error.message);

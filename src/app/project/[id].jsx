@@ -18,8 +18,11 @@ import {
   useToast,
 } from '../../components/ui';
 import {
+  getFavoritesRequest,
   getPublicProjectDetailRequest,
   getPublicProjectAttachmentUrlRequest,
+  removeFavoriteRequest,
+  saveFavoriteRequest,
   submitProposalRequest,
 } from '../../services/marketplace/marketplaceService';
 import { uploadProposalAttachmentRequest } from '../../services/profiles/roleProfileService';
@@ -46,6 +49,11 @@ export default function ProjectDetailScreen() {
   const [project, setProject] = useState(null);
   const [myProposal, setMyProposal] = useState(null);
   const [canSubmitProposal, setCanSubmitProposal] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
+  const [favoriteLoading, setFavoriteLoading] = useState(false);
+  const [favoriteError, setFavoriteError] = useState(null);
+  const canSaveListings = session?.user?.capabilities?.includes('customer') === true;
+  const projectId = project?.id;
 
   const [propOpen, setPropOpen] = useState(false);
   const [coverMessage, setCoverMessage] = useState('');
@@ -76,6 +84,35 @@ export default function ProjectDetailScreen() {
     }
   }, [id, session]);
 
+  const loadSavedState = useCallback(async () => {
+    if (!session?.token || !canSaveListings || !projectId) return;
+    setFavoriteLoading(true);
+    try {
+      const response = await getFavoritesRequest(session, { limit: 50 });
+      setIsSaved((response.favorites || []).some((item) => item.type === 'project' && item.id === projectId));
+      setFavoriteError(null);
+    } catch (requestError) {
+      setFavoriteError(requestError?.message || 'Could not load saved state.');
+    } finally {
+      setFavoriteLoading(false);
+    }
+  }, [canSaveListings, projectId, session]);
+
+  useEffect(() => {
+    if (!session?.token || !canSaveListings || !projectId) return undefined;
+    let active = true;
+    getFavoritesRequest(session, { limit: 50 })
+      .then((response) => {
+        if (!active) return;
+        setIsSaved((response.favorites || []).some((item) => item.type === 'project' && item.id === projectId));
+        setFavoriteError(null);
+      })
+      .catch((requestError) => {
+        if (active) setFavoriteError(requestError?.message || 'Could not load saved state.');
+      });
+    return () => { active = false; };
+  }, [canSaveListings, projectId, session]);
+
   useEffect(() => {
     if (!id) return undefined;
     let active = true;
@@ -97,6 +134,27 @@ export default function ProjectDetailScreen() {
       active = false;
     };
   }, [id, session]);
+
+  const toggleSaved = async () => {
+    if (!session?.token || !canSaveListings) return;
+    setFavoriteLoading(true);
+    setFavoriteError(null);
+    try {
+      if (isSaved) {
+        await removeFavoriteRequest(session, 'project', project.id);
+        setIsSaved(false);
+        showToast('Removed from saved items.', 'success');
+      } else {
+        await saveFavoriteRequest(session, 'project', project.id);
+        setIsSaved(true);
+        showToast('Project saved.', 'success');
+      }
+    } catch (requestError) {
+      setFavoriteError(requestError?.message || 'Could not update saved state.');
+    } finally {
+      setFavoriteLoading(false);
+    }
+  };
 
   const handlePickAttachment = async () => {
     try {
@@ -205,6 +263,22 @@ export default function ProjectDetailScreen() {
                 .join(' · ')}
             </AppText>
           </View>
+
+          {favoriteError ? (
+            <>
+              <InlineAlert message={favoriteError} variant="error" />
+              <AppButton loading={favoriteLoading} onPress={loadSavedState} title="Retry saved status" variant="outline" />
+            </>
+          ) : null}
+          {canSaveListings ? (
+            <AppButton
+              icon={isSaved ? 'heart' : 'heart-outline'}
+              loading={favoriteLoading}
+              onPress={toggleSaved}
+              title={isSaved ? 'Remove from Saved' : 'Save Project'}
+              variant={isSaved ? 'secondary' : 'outline'}
+            />
+          ) : null}
 
           <View style={styles.card}>
             <AppText variant="h4" color={colors.text}>Project Scope</AppText>

@@ -1084,6 +1084,17 @@ export function registerJobsRecruitmentRoutes(router, { pool, config, authentica
         return sendError(res, 409, 'job_expired', 'The application deadline for this job has passed.');
       }
 
+      const [roleRows] = await pool.query(
+        `SELECT role FROM user_roles
+          WHERE user_id = ? AND role IN ('customer', 'professional')
+          ORDER BY is_primary DESC LIMIT 1`,
+        [req.auth.userId]
+      );
+      const applicantRole = roleRows[0]?.role;
+      if (!applicantRole) {
+        return sendError(res, 403, 'ineligible_applicant_role', 'Only customer and professional accounts can apply to jobs.');
+      }
+
       const [dupRows] = await pool.query(
         'SELECT id FROM applications WHERE job_id = ? AND applicant_user_id = ? LIMIT 1',
         [job.id, req.auth.userId]
@@ -1139,14 +1150,36 @@ export function registerJobsRecruitmentRoutes(router, { pool, config, authentica
         return sendError(res, 400, 'validation_error', 'Provide up to 10 text answers, each no longer than 2,000 characters.');
       }
 
-      const [roleRow] = await pool.query(
-        'SELECT role FROM user_roles WHERE user_id = ? ORDER BY is_primary DESC LIMIT 1',
-        [req.auth.userId]
-      );
-      const applicantRole = roleRow[0]?.role || 'customer';
       const applicationId = randomUUID();
 
       await withTransaction(pool, async (connection) => {
+        const [lockedJobRows] = await connection.query(
+          `SELECT j.*, ml.status AS listing_status, ml.is_public AS listing_is_public,
+                  ml.visibility AS listing_visibility, ml.moderation_status AS listing_moderation_status
+             FROM jobs j
+             LEFT JOIN marketplace_listings ml ON ml.id = j.id AND ml.listing_type = 'job'
+            WHERE j.id = ? AND j.status != 'deleted'
+            LIMIT 1 FOR UPDATE`,
+          [job.id]
+        );
+        const lockedJob = lockedJobRows[0];
+        if (
+          !lockedJob ||
+          lockedJob.employer_user_id === req.auth.userId ||
+          lockedJob.status !== 'published' ||
+          !lockedJob.is_active ||
+          lockedJob.listing_status !== 'published' ||
+          !lockedJob.listing_is_public ||
+          lockedJob.listing_visibility !== 'public' ||
+          !['not_required', 'approved'].includes(lockedJob.listing_moderation_status) ||
+          lockedJob.application_method !== 'in_app' ||
+          isDeadlineExpired(lockedJob.deadline)
+        ) {
+          const error = new Error('This job is no longer accepting applications.');
+          error.code = 'JOB_NOT_OPEN';
+          throw error;
+        }
+
         await connection.query(
           `INSERT INTO applications (
              id, job_id, applicant_user_id, applicant_role, cover_note, answers, resume_media_id, status
@@ -1188,7 +1221,7 @@ export function registerJobsRecruitmentRoutes(router, { pool, config, authentica
           [randomUUID(), applicationId, req.auth.userId, applicantRole, 'Application submitted']
         );
         await enqueueUserNotification(connection, {
-          userId: job.employer_user_id,
+          userId: lockedJob.employer_user_id,
           category: 'applications',
           eventType: 'application.received',
           title: 'New job application',
@@ -1211,6 +1244,9 @@ export function registerJobsRecruitmentRoutes(router, { pool, config, authentica
     } catch (error) {
       if (error.code === 'ER_DUP_ENTRY') {
         return sendError(res, 409, 'duplicate_application', 'You have already applied to this job.');
+      }
+      if (error.code === 'JOB_NOT_OPEN') {
+        return sendError(res, 409, 'job_not_accepting_applications', 'This job is closed or no longer accepting applications.');
       }
       return next(error);
     }

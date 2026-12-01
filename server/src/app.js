@@ -9,6 +9,16 @@ import { createApiRouter } from './routes.js';
 const LOCAL_ORIGIN_PATTERN =
   /^https?:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/;
 
+const PAYMENT_WEBHOOK_PATHS = new Set([
+  '/api/v1/marketplace/payments/webhook',
+  '/marketplace/payments/webhook',
+]);
+
+function capturePaymentWebhookBody(req, res, buffer) {
+  const path = String(req.originalUrl || '').split('?')[0];
+  if (PAYMENT_WEBHOOK_PATHS.has(path)) req.rawBody = Buffer.from(buffer);
+}
+
 export function createApp({ pool, config }) {
   const app = express();
   const authenticate = createAuthMiddleware(config);
@@ -57,7 +67,7 @@ export function createApp({ pool, config }) {
       callback(new Error('Origin is not allowed by CORS.'));
     },
   }));
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '1mb', verify: capturePaymentWebhookBody }));
   app.use(['/api/v1/auth', '/auth'], authLimiter);
   app.post(
     ['/api/v1/marketplace/enquiries', '/marketplace/enquiries'],
@@ -120,7 +130,7 @@ export function createApp({ pool, config }) {
       code: error.code || 'internal_error',
       name: error.name || 'Error',
     };
-    if (process.env.NODE_ENV === 'development') {
+    if (process.env.NODE_ENV !== 'production') {
       errorDetails.message = error.message;
     }
     console.error('API request failed.', errorDetails);

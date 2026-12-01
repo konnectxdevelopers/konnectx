@@ -44,7 +44,19 @@ function routeCaller(pool) {
   };
 }
 
-function createBookingPool({ status = 'published', blocked = false } = {}) {
+function assertTiDbLockingReadOrder(sql) {
+  const normalized = sql.replace(/\s+/g, ' ').trim();
+  if (normalized.includes('FOR UPDATE')) {
+    assert.match(normalized, /LIMIT 1 FOR UPDATE$/);
+  }
+}
+
+function createBookingPool({
+  status = 'published',
+  blocked = false,
+  deliveryMethod = 'online',
+  coverage = [],
+} = {}) {
   const date = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
   const dateParts = date.split('-').map(Number);
   const dayOfWeek = new Date(Date.UTC(dateParts[0], dateParts[1] - 1, dateParts[2])).getUTCDay();
@@ -57,7 +69,7 @@ function createBookingPool({ status = 'published', blocked = false } = {}) {
     duration_value: 60,
     duration_unit: 'minutes',
     booking_lead_time_hours: 0,
-    delivery_method: 'online',
+    delivery_method: deliveryMethod,
     customer_requirements: null,
     booking_constraints: JSON.stringify({
       bookingEnabled: true,
@@ -81,10 +93,12 @@ function createBookingPool({ status = 'published', blocked = false } = {}) {
 
   function queryResult(sql, params = []) {
     const normalized = sql.replace(/\s+/g, ' ').trim();
+    assertTiDbLockingReadOrder(normalized);
     if (normalized.startsWith('INSERT INTO notifications')) return [{ affectedRows: 1 }];
     if (normalized.startsWith('SELECT email_enabled, push_enabled')) return [[]];
     if (normalized.startsWith('SELECT role FROM user_roles')) return [[{ role: 'customer' }]];
-    if (normalized.startsWith('SELECT s.id, s.provider_user_id')) return [[{ ...service }]];
+    if (normalized.startsWith('SELECT s.id, s.provider_user_id')) return [[{ ...service, id: params[0] }]];
+    if (normalized.startsWith('SELECT city FROM service_locations')) return [coverage];
     if (normalized.startsWith('SELECT is_blocked FROM service_availability_exceptions')) {
       return [blocked ? [{ is_blocked: 1 }] : []];
     }
@@ -130,6 +144,7 @@ function createBookingPool({ status = 'published', blocked = false } = {}) {
       return {
         async query(sql, params = []) {
           const normalized = sql.replace(/\s+/g, ' ').trim();
+          assertTiDbLockingReadOrder(normalized);
           if (normalized.startsWith('INSERT INTO service_bookings')) {
             stagedBooking = {
               id: params[0],
@@ -187,14 +202,22 @@ function createBookingPool({ status = 'published', blocked = false } = {}) {
   return pool;
 }
 
-function createBookingRequest(pool, { key = randomUUID(), startsAt, customer = 'customer-1' } = {}) {
+function createBookingRequest(pool, {
+  key = randomUUID(),
+  startsAt,
+  customer = 'customer-1',
+  serviceId = 'service-1',
+  deliveryMethod = 'online',
+  serviceLocation = null,
+} = {}) {
   return {
     auth: { userId: customer },
-    params: { id: 'service-1' },
+    params: { id: serviceId },
     headers: { 'idempotency-key': key },
     body: {
       startsAt,
-      deliveryMethod: 'online',
+      deliveryMethod,
+      serviceLocation,
       customerName: 'Casey Customer',
       customerPhone: '+1 555 555 1234',
     },
@@ -218,6 +241,7 @@ function createStatusPool(booking) {
       return {
         async query(sql, params = []) {
           const normalized = sql.replace(/\s+/g, ' ').trim();
+          assertTiDbLockingReadOrder(normalized);
           if (normalized.startsWith('SELECT * FROM service_bookings')) return [[booking]];
           if (normalized.startsWith('DELETE FROM service_booking_slot_claims')) return [{ affectedRows: 1 }];
           if (normalized.startsWith('UPDATE service_bookings SET status')) {
@@ -294,12 +318,12 @@ test('Phase 15 availability observes working hours, blocked dates, and timezone 
   assert.deepEqual(blocked.body.slots, []);
 });
 
-test('Phase 15 atomically rejects simultaneous overlapping bookings and preserves the winner', async () => {
+test('Phase 15 provider-wide slot claims reject concurrent bookings across services', async () => {
   const pool = createBookingPool();
   const call = routeCaller(pool);
   const startsAt = localDateTimeToUtc(pool.date, '12:00', 'UTC').toISOString();
-  const first = createBookingRequest(pool, { startsAt });
-  const second = createBookingRequest(pool, { startsAt });
+  const first = createBookingRequest(pool, { startsAt, serviceId: 'service-1' });
+  const second = createBookingRequest(pool, { startsAt, serviceId: 'service-2' });
   const responses = await Promise.all([
     call('POST', '/marketplace/services/:id/bookings', first),
     call('POST', '/marketplace/services/:id/bookings', second),
@@ -308,6 +332,32 @@ test('Phase 15 atomically rejects simultaneous overlapping bookings and preserve
   assert.deepEqual(responses.map((response) => response.statusCode).sort(), [201, 409]);
   assert.equal(pool.bookings.size, 1);
   assert.ok(pool.claims.size > 0);
+});
+
+test('Phase 15 service-area matching does not accept a city as an address substring', async () => {
+  const pool = createBookingPool({
+    deliveryMethod: 'customer_location',
+    coverage: [{ city: 'New York' }],
+  });
+  const call = routeCaller(pool);
+  const startsAt = localDateTimeToUtc(pool.date, '12:00', 'UTC').toISOString();
+  const response = await call('POST', '/marketplace/services/:id/bookings', createBookingRequest(pool, {
+    startsAt,
+    deliveryMethod: 'customer_location',
+    serviceLocation: '123 Main Street, Newark',
+  }));
+
+  assert.equal(response.statusCode, 400);
+  assert.equal(response.body.code, 'outside_service_area');
+  assert.equal(pool.bookings.size, 0);
+
+  const allowed = await call('POST', '/marketplace/services/:id/bookings', createBookingRequest(pool, {
+    startsAt: localDateTimeToUtc(pool.date, '13:00', 'UTC').toISOString(),
+    deliveryMethod: 'customer_location',
+    serviceLocation: '123 Main Street, New York, NY',
+  }));
+  assert.equal(allowed.statusCode, 201);
+  assert.equal(allowed.body.booking.serviceLocation, '123 Main Street, New York, NY');
 });
 
 test('Phase 15 rechecks service publication after slot selection and supports idempotent retries', async () => {
@@ -383,7 +433,9 @@ test('Phase 15 booking mutations hide bookings from unrelated accounts', async (
     async getConnection() {
       return {
         async query(sql) {
-          assert.match(sql.replace(/\s+/g, ' ').trim(), /SELECT \* FROM service_bookings/);
+          const normalized = sql.replace(/\s+/g, ' ').trim();
+          assertTiDbLockingReadOrder(normalized);
+          assert.match(normalized, /SELECT \* FROM service_bookings/);
           return [[booking]];
         },
         async beginTransaction() {},

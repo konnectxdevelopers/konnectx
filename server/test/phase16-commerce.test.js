@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { expirePendingCommerceOrders, registerCommerceRoutes } from '../src/commerce-routes.js';
+import { createApp } from '../src/app.js';
 
 function routeCaller(pool, paymentProvider = null) {
   const handlers = new Map();
@@ -141,6 +142,55 @@ test('Phase 16 rejects client-supplied prices instead of accepting a tampered to
   assert.equal(response.body.code, 'unsupported_price_override');
 });
 
+test('Phase 16 checkout locks the cart and uses current reads for idempotency and cart contents', async () => {
+  const lockingReads = [];
+  const pool = {
+    async query(sql) {
+      assert.match(sql, /SELECT role FROM user_roles/);
+      return [[{ role: 'customer' }]];
+    },
+    async getConnection() {
+      return {
+        async query(sql) {
+          const normalized = sql.replace(/\s+/g, ' ').trim();
+          if (normalized.startsWith('SELECT id, request_hash, cart_fingerprint FROM commerce_orders')) {
+            lockingReads.push(normalized);
+            return [[]];
+          }
+          if (normalized.startsWith('SELECT id, customer_user_id, seller_user_id FROM commerce_carts')) {
+            return [[{ id: 'cart-1', seller_user_id: 'shop-1' }]];
+          }
+          if (normalized.startsWith('SELECT id FROM commerce_carts WHERE id = ? FOR UPDATE')) return [[]];
+          if (normalized.startsWith('SELECT product_id, variant_key, quantity FROM commerce_cart_items')) {
+            lockingReads.push(normalized);
+            return [[]];
+          }
+          throw new Error(`Unexpected checkout SQL: ${normalized}`);
+        },
+        async beginTransaction() {},
+        async commit() { throw new Error('Empty checkout must not commit.'); },
+        async rollback() {},
+        release() {},
+      };
+    },
+  };
+  const response = await routeCaller(pool)('POST', '/marketplace/orders', {
+    headers: { 'idempotency-key': 'checkout-test-key-1' },
+    body: {
+      fulfillmentMethod: 'pickup',
+      pickupLocationId: 'location-1',
+      contactName: 'Casey Customer',
+      contactPhone: '+1 555 555 5555',
+    },
+  });
+
+  assert.equal(response.statusCode, 409);
+  assert.equal(response.body.code, 'empty_cart');
+  assert.equal(lockingReads.length, 3);
+  assert.match(lockingReads[1], /LIMIT 1 FOR UPDATE$/);
+  assert.match(lockingReads[2], /ORDER BY product_id, variant_key FOR UPDATE$/);
+});
+
 test('Phase 16 hides order details from unrelated accounts', async () => {
   const pool = {
     async query(sql) {
@@ -233,6 +283,137 @@ test('Phase 16 rejects unverified provider events without changing order state',
   assert.equal(response.statusCode, 401);
   assert.equal(response.body.code, 'invalid_payment_webhook');
   assert.equal(databaseTouched, false);
+});
+
+test('Phase 16 payment verifier receives the exact webhook request bytes', async (t) => {
+  const payload = '{"event":"payment.succeeded", "id":"event-raw"}';
+  let receivedRawBody = null;
+  const config = {
+    jwtSecret: 'test-secret-that-is-long-enough-for-hmac',
+    jwtIssuer: 'test-issuer',
+    jwtAudience: 'test-audience',
+    corsOrigins: [],
+    email: { user: 'test@example.com', appPassword: 'test-password' },
+    b2: {},
+    marketplace: { businessProjectProposalsEnabled: false },
+    moderation: { requireReviewTypes: [] },
+    notifications: { pushEnabled: false, tokenEncryptionKey: 'test-encryption-key' },
+    paymentProviderAdapter: {
+      async verifyWebhook(request) {
+        receivedRawBody = request.rawBody;
+        return { verified: false };
+      },
+    },
+  };
+  const app = createApp({ pool: { async query() { throw new Error('Unverified events must not access the database.'); } }, config });
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once('listening', resolve));
+  t.after(() => new Promise((resolve, reject) => {
+    server.close((error) => (error ? reject(error) : resolve()));
+  }));
+
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/marketplace/payments/webhook`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: payload,
+  });
+
+  assert.equal(response.status, 401);
+  assert.ok(Buffer.isBuffer(receivedRawBody));
+  assert.equal(receivedRawBody.toString('utf8'), payload);
+});
+
+test('Phase 16 confirms matching verified payments once and rejects amount mismatches', async () => {
+  const state = {
+    order: {
+      id: 'order-1',
+      status: 'pending_payment',
+      payment_status: 'pending',
+      total_amount: '20.00',
+      currency: 'INR',
+      customer_user_id: 'customer-1',
+      seller_user_id: 'shop-1',
+    },
+    eventIds: new Set(),
+    sellerOrderStatus: 'pending_payment',
+    history: [],
+    paymentRows: [],
+  };
+  const pool = {
+    async getConnection() {
+      return {
+        async query(sql, params = []) {
+          const normalized = sql.replace(/\s+/g, ' ').trim();
+          if (normalized.startsWith('SELECT id FROM commerce_payment_events')) {
+            return [state.eventIds.has(params[1]) ? [{ id: 'event-row-1' }] : []];
+          }
+          if (normalized.startsWith('SELECT * FROM commerce_orders')) return [[state.order]];
+          if (normalized.startsWith('INSERT INTO commerce_payment_events')) {
+            state.eventIds.add(params[2]);
+            return [{ affectedRows: 1 }];
+          }
+          if (normalized.startsWith('INSERT INTO commerce_payments')) {
+            state.paymentRows.push(params);
+            return [{ affectedRows: 1 }];
+          }
+          if (normalized.startsWith('SELECT id FROM commerce_seller_orders')) {
+            return [[{ id: 'seller-order-1' }]];
+          }
+          if (normalized.startsWith('UPDATE commerce_orders')) {
+            state.order.status = 'confirmed';
+            state.order.payment_status = 'paid';
+            return [{ affectedRows: 1 }];
+          }
+          if (normalized.startsWith('UPDATE commerce_seller_orders')) {
+            state.sellerOrderStatus = 'confirmed';
+            return [{ affectedRows: 1 }];
+          }
+          if (normalized.startsWith('INSERT INTO commerce_order_status_history')) {
+            state.history.push(params);
+            return [{ affectedRows: 1 }];
+          }
+          if (normalized.startsWith('INSERT INTO notifications')) return [{ affectedRows: 1 }];
+          if (normalized.startsWith('SELECT email_enabled, push_enabled')) return [[]];
+          throw new Error(`Unexpected payment webhook SQL: ${normalized}`);
+        },
+        async beginTransaction() {},
+        async commit() {},
+        async rollback() {},
+        release() {},
+      };
+    },
+  };
+  let event = {
+    verified: true,
+    provider: 'test-provider',
+    eventId: 'event-1',
+    orderId: 'order-1',
+    paymentId: 'payment-1',
+    type: 'payment.succeeded',
+    amount: 19.99,
+    currency: 'INR',
+  };
+  const call = routeCaller(pool, { async verifyWebhook() { return event; } });
+
+  const mismatch = await call('POST', '/marketplace/payments/webhook');
+  assert.equal(mismatch.statusCode, 409);
+  assert.equal(mismatch.body.code, 'payment_amount_mismatch');
+  assert.equal(state.order.status, 'pending_payment');
+  assert.equal(state.eventIds.size, 0);
+
+  event = { ...event, eventId: 'event-2', amount: 20 };
+  const confirmed = await call('POST', '/marketplace/payments/webhook');
+  assert.equal(confirmed.statusCode, 200);
+  assert.equal(state.order.status, 'confirmed');
+  assert.equal(state.order.payment_status, 'paid');
+  assert.equal(state.sellerOrderStatus, 'confirmed');
+  assert.equal(state.history.length, 1);
+  assert.equal(state.paymentRows.length, 1);
+
+  const duplicate = await call('POST', '/marketplace/payments/webhook');
+  assert.equal(duplicate.statusCode, 200);
+  assert.equal(state.history.length, 1);
+  assert.equal(state.paymentRows.length, 1);
 });
 
 test('Phase 16 expiry restores reserved inventory and records automatic cancellation', async () => {

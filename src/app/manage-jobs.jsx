@@ -104,6 +104,9 @@ export default function ManageJobsScreen() {
   const [activeTab, setActiveTab] = useState('all');
   const [searchText, setSearchText] = useState('');
   const [categoryTree, setCategoryTree] = useState([]);
+  const [categoryLoading, setCategoryLoading] = useState(true);
+  const [categoryError, setCategoryError] = useState(null);
+  const [categoryRetry, setCategoryRetry] = useState(0);
 
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorSaving, setEditorSaving] = useState(false);
@@ -142,11 +145,18 @@ export default function ManageJobsScreen() {
       .then((res) => {
         if (active) setCategoryTree(res.tree || []);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (active) {
+          setCategoryError(err?.message || 'Could not load job categories.');
+        }
+      })
+      .finally(() => {
+        if (active) setCategoryLoading(false);
+      });
     return () => {
       active = false;
     };
-  }, []);
+  }, [categoryRetry]);
 
   useEffect(() => {
     if (!session?.token) return undefined;
@@ -222,9 +232,15 @@ export default function ManageJobsScreen() {
       setEditorError('Job title is required.');
       return;
     }
-    if (action !== 'save_draft' && (!form.categoryId || !form.description.trim())) {
-      setEditorError('Category and job description are required before publishing.');
-      return;
+    if (action !== 'save_draft') {
+      if (!form.categoryId) {
+        setEditorError('Select a job category before publishing.');
+        return;
+      }
+      if (!form.description.trim()) {
+        setEditorError('Job description is required before publishing.');
+        return;
+      }
     }
     setEditorSaving(true);
     setEditorError(null);
@@ -406,6 +422,22 @@ export default function ManageJobsScreen() {
       <AppModal onClose={() => setEditorOpen(false)} title={form.id ? 'Edit Job Post' : 'Post a Job'} visible={editorOpen}>
         <ScrollView contentContainerStyle={styles.modalStack} showsVerticalScrollIndicator={false}>
           {editorError ? <InlineAlert message={editorError} variant="error" /> : null}
+          {categoryError ? (
+            <>
+              <InlineAlert message={categoryError} variant="error" />
+              <AppButton
+                onPress={() => {
+                  setCategoryLoading(true);
+                  setCategoryError(null);
+                  setCategoryRetry((current) => current + 1);
+                }}
+                title="Retry loading categories"
+                variant="outline"
+              />
+            </>
+          ) : categoryLoading ? (
+            <AppText color={colors.muted} variant="caption">Loading job categories…</AppText>
+          ) : null}
           <AppText variant="label" color={colors.text}>Category *</AppText>
           <ScrollView contentContainerStyle={styles.rail} horizontal showsHorizontalScrollIndicator={false}>
             {jobCategories.map((cat) => {

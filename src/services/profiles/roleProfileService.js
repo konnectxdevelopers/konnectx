@@ -1,4 +1,5 @@
 import { File } from 'expo-file-system';
+import * as LegacyFileSystem from 'expo-file-system/legacy';
 import { fetch as expoFetch } from 'expo/fetch';
 import { apiRequest } from '../api/apiClient';
 
@@ -43,7 +44,8 @@ export async function getMediaUrlRequest(session, assetId) {
   return result.url;
 }
 
-async function uploadAsset(session, role, purpose, source, defaultContentType) {
+async function uploadAsset(session, role, purpose, source, defaultContentType, options = {}) {
+  const { useLegacyFileUpload = false } = options;
   const uri = typeof source === 'string' ? source : source?.uri;
   if (!uri) {
     throw new Error('The selected file is missing its local URI.');
@@ -52,7 +54,24 @@ async function uploadAsset(session, role, purpose, source, defaultContentType) {
   let fileBody;
   let detectedContentType;
   let byteSize;
-  if (/^(file|content):/i.test(uri)) {
+  if (useLegacyFileUpload) {
+    if (!/^(file|content):/i.test(uri)) {
+      throw new Error('A local file is required for resume upload.');
+    }
+    fileBody = { uri };
+    const sourceSize = typeof source === 'object' && source && Number.isFinite(source.size)
+      ? source.size
+      : null;
+    if (sourceSize !== null) {
+      byteSize = sourceSize;
+    } else {
+      const fileInfo = await LegacyFileSystem.getInfoAsync(uri);
+      byteSize = fileInfo.exists ? fileInfo.size : null;
+    }
+    if (!Number.isFinite(byteSize)) {
+      throw new Error('The selected file size could not be determined.');
+    }
+  } else if (/^(file|content):/i.test(uri)) {
     try {
       const file = new File(uri);
       fileBody = file;
@@ -77,9 +96,12 @@ async function uploadAsset(session, role, purpose, source, defaultContentType) {
     detectedContentType = fileResponse.headers.get('content-type');
   }
 
-  const contentType =
-    (typeof source === 'object' && (source.mimeType || source.type)) ||
-    detectedContentType ||
+  const sourceType = typeof source === 'object' ? source.type : null;
+  const contentType = [
+    typeof source === 'object' ? source.mimeType : null,
+    typeof sourceType === 'string' && sourceType.includes('/') ? sourceType : null,
+    detectedContentType,
+  ].find((value) => typeof value === 'string' && /^[^/\s]+\/[^/\s]+$/.test(value)) ||
     defaultContentType;
   const headers = authHeaders(session);
   const signedUpload = await apiRequest('/api/v1/uploads/presign', {
@@ -87,13 +109,31 @@ async function uploadAsset(session, role, purpose, source, defaultContentType) {
     headers,
     body: JSON.stringify({ role, purpose, contentType, byteSize }),
   });
-  const uploadResponse = await expoFetch(signedUpload.uploadUrl, {
-    method: 'PUT',
-    headers: { 'Content-Type': contentType },
-    body: fileBody,
-  });
-  if (!uploadResponse.ok) {
-    throw new Error(`File upload failed with status ${uploadResponse.status}.`);
+  if (useLegacyFileUpload) {
+    if (typeof fileBody?.uri !== 'string') {
+      throw new Error('A local file is required for resume upload.');
+    }
+    const uploadResponse = await LegacyFileSystem.uploadAsync(
+      signedUpload.uploadUrl,
+      fileBody.uri,
+      {
+        httpMethod: 'PUT',
+        uploadType: LegacyFileSystem.FileSystemUploadType.BINARY_CONTENT,
+        headers: { 'Content-Type': contentType },
+      }
+    );
+    if (uploadResponse.status < 200 || uploadResponse.status >= 300) {
+      throw new Error(`File upload failed with status ${uploadResponse.status}.`);
+    }
+  } else {
+    const uploadResponse = await expoFetch(signedUpload.uploadUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': contentType },
+      body: fileBody,
+    });
+    if (!uploadResponse.ok) {
+      throw new Error(`File upload failed with status ${uploadResponse.status}.`);
+    }
   }
   const asset = await apiRequest('/api/v1/uploads/complete', {
     method: 'POST',
@@ -154,7 +194,40 @@ export async function uploadProjectAttachmentRequest(session, source, role = 'hi
 }
 
 export async function uploadResumeAttachmentRequest(session, role, source) {
-  return uploadAsset(session, role || 'customer', 'application-resume', source, 'application/pdf');
+  const uri = typeof source === 'string' ? source : source?.uri;
+  if (!uri || !/^(file|content):/i.test(uri)) {
+    return uploadAsset(session, role || 'customer', 'application-resume', source, 'application/pdf');
+  }
+
+  const cacheDirectory = LegacyFileSystem.cacheDirectory;
+  if (!cacheDirectory) {
+    throw new Error('The app cache is unavailable for resume upload.');
+  }
+  const safeName = String(typeof source === 'object' && source.name ? source.name : 'resume')
+    .replace(/[^a-zA-Z0-9._-]/g, '_');
+  const cachedUri = `${cacheDirectory}resume-${Date.now()}-${safeName}`;
+  try {
+    await LegacyFileSystem.copyAsync({ from: uri, to: cachedUri });
+    const fileInfo = await LegacyFileSystem.getInfoAsync(cachedUri);
+    if (!fileInfo.exists || !Number.isFinite(fileInfo.size)) {
+      throw new Error('The selected resume could not be copied to app storage.');
+    }
+    const cachedSource = {
+      ...(typeof source === 'object' ? source : {}),
+      uri: cachedUri,
+      size: fileInfo.size,
+    };
+    return await uploadAsset(
+      session,
+      role || 'customer',
+      'application-resume',
+      cachedSource,
+      'application/pdf',
+      { useLegacyFileUpload: true }
+    );
+  } finally {
+    await LegacyFileSystem.deleteAsync(cachedUri, { idempotent: true });
+  }
 }
 
 export async function uploadProposalAttachmentRequest(session, role, source) {

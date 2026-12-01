@@ -17,6 +17,7 @@ import {
   getNotificationPreferencesRequest,
   registerNotificationDeviceRequest,
   removeNotificationDeviceRequest,
+  updateAllPushPreferencesRequest,
   updateNotificationPreferenceRequest,
 } from '../services/communication/communicationService';
 import { colors, radii, spacing } from '../theme/tokens';
@@ -70,14 +71,24 @@ export default function NotificationSettingsScreen() {
       emailEnabled: channel === 'email' ? enabled : item.emailEnabled,
       pushEnabled: channel === 'push' ? enabled : item.pushEnabled,
     };
+    const enableAllPush = channel === 'push' && enabled &&
+      !preferences.some((preference) => preference.pushEnabled);
     try {
       if (channel === 'push' && enabled) {
         await enablePushForUser();
       }
-      const response = await updateNotificationPreferenceRequest(session, updated);
-      setPreferences((current) => current.map((preference) =>
-        preference.category === item.category ? { ...preference, ...response } : preference
-      ));
+      if (enableAllPush) {
+        await updateAllPushPreferencesRequest(session, true);
+        setPreferences((current) => current.map((preference) => ({
+          ...preference,
+          pushEnabled: true,
+        })));
+      } else {
+        const response = await updateNotificationPreferenceRequest(session, updated);
+        setPreferences((current) => current.map((preference) =>
+          preference.category === item.category ? { ...preference, ...response } : preference
+        ));
+      }
     } catch (requestError) {
       setError(requestError?.message || 'Could not update notification preference.');
       await loadSettings();
@@ -141,7 +152,7 @@ export default function NotificationSettingsScreen() {
         <ScrollView contentContainerStyle={styles.content}>
           {error ? <InlineAlert message={error} variant="error" /> : null}
           <InlineAlert
-            message="In-app alerts are always available. Email and push are optional; push permission is requested only after you turn it on."
+            message="In-app alerts are always available. The first time you enable push, phone permission is requested and all categories are enabled. You can turn off categories individually afterward."
             variant="info"
           />
           {!pushSetupAvailable ? (

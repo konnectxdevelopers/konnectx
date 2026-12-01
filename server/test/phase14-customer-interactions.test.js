@@ -66,14 +66,23 @@ function createInteractionPool() {
   const writes = [];
   const queries = [];
   let enquiryStatus = 'open';
+  let applicantRoles = ['customer'];
   const pool = {
     writes,
     queries,
+    setApplicantRoles(roles) {
+      applicantRoles = roles;
+    },
     async query(sql, params = []) {
       const normalized = sql.replace(/\s+/g, ' ').trim();
       queries.push({ sql: normalized, params });
 
       if (normalized.startsWith('SELECT role FROM user_roles')) {
+        if (normalized.includes("role IN ('customer', 'professional')")) {
+          return [[applicantRoles
+            .filter((role) => ['customer', 'professional'].includes(role))
+            .map((role) => ({ role }))]];
+        }
         return [[{ role: 'customer' }]];
       }
       if (/^SELECT (s\.provider_user_id|p\.seller_user_id|j\.employer_user_id|p\.client_user_id|owner_user_id|pp\.user_id|bp\.user_id) AS owner_id/.test(normalized)) {
@@ -201,6 +210,27 @@ test('Phase 14 favorites accept all six marketplace types and use authenticated 
   assert.ok(pool.writes.every(({ sql }) => sql.includes('INSERT IGNORE')));
 });
 
+test('Phase 14 favorite and enquiry aliases persist canonical database listing types', async () => {
+  const pool = createInteractionPool();
+  const call = createRouteCaller(pool);
+
+  const favorite = await call('POST', '/marketplace/favorites', {
+    auth: { userId: 'customer-1' },
+    body: { type: 'professional_profile', id: 'professional-1' },
+  });
+  assert.equal(favorite.statusCode, 201);
+  assert.equal(favorite.body.type, 'professional');
+  assert.deepEqual(pool.writes[0].params, ['customer-1', 'professional', 'professional-1']);
+
+  const enquiry = await call('POST', '/marketplace/enquiries', {
+    auth: { userId: 'customer-1' },
+    body: { type: 'freelance_project', id: 'project-1', message: 'Interested' },
+  });
+  assert.equal(enquiry.statusCode, 201);
+  assert.equal(enquiry.body.enquiry.type, 'project');
+  assert.deepEqual(pool.writes[1].params.slice(1, 4), ['customer-1', 'project', 'project-1']);
+});
+
 test('Phase 14 favorite listing is paginated and marks removed content unavailable', async () => {
   const pool = createInteractionPool();
   const call = createRouteCaller(pool);
@@ -255,6 +285,8 @@ test('Phase 14 enquiries route only to published listing owners and keep identit
 test('Phase 14 job application submission derives applicant identity and rejects duplicates', async () => {
   const writes = [];
   let duplicate = false;
+  let applicantRoles = ['customer'];
+  let lockedJobStatus = 'published';
   const job = {
     id: 'job-1',
     employer_user_id: 'employer-1',
@@ -270,6 +302,9 @@ test('Phase 14 job application submission derives applicant identity and rejects
   const runQuery = async (sql, params = []) => {
     const normalized = sql.replace(/\s+/g, ' ').trim();
     writes.push({ sql: normalized, params });
+    if (normalized.startsWith('SELECT j.*, ml.status AS listing_status')) {
+      return [[{ ...job, status: lockedJobStatus }]];
+    }
     if (normalized.startsWith('INSERT INTO applications')) return [{ affectedRows: 1 }];
     if (normalized.startsWith('INSERT INTO application_status_history')) return [{ affectedRows: 1 }];
     if (normalized.startsWith('INSERT INTO notifications')) return [{ affectedRows: 1 }];
@@ -279,13 +314,23 @@ test('Phase 14 job application submission derives applicant identity and rejects
   };
   const pool = {
     writes,
+    setApplicantRoles(roles) {
+      applicantRoles = roles;
+    },
+    setLockedJobStatus(status) {
+      lockedJobStatus = status;
+    },
     async query(sql) {
       const normalized = sql.replace(/\s+/g, ' ').trim();
       if (normalized.startsWith('SELECT j.*, ml.status AS listing_status')) return [[{ ...job }]];
       if (normalized.startsWith('SELECT id FROM applications')) {
         return [duplicate ? [{ id: 'existing-application' }] : []];
       }
-      if (normalized.startsWith('SELECT role FROM user_roles')) return [[{ role: 'customer' }]];
+      if (normalized.startsWith('SELECT role FROM user_roles')) {
+        return [applicantRoles
+          .filter((role) => ['customer', 'professional'].includes(role))
+          .map((role) => ({ role }))];
+      }
       throw new Error(`Unexpected Phase 14 query SQL: ${normalized}`);
     },
     async getConnection() {
@@ -320,15 +365,62 @@ test('Phase 14 job application submission derives applicant identity and rejects
     return res;
   };
 
+  pool.setLockedJobStatus('closed');
+  const closedDuringSubmission = await callApply();
+  assert.equal(closedDuringSubmission.statusCode, 409);
+  assert.equal(closedDuringSubmission.body.code, 'job_not_accepting_applications');
+
+  pool.setLockedJobStatus('published');
   const submitted = await callApply();
   assert.equal(submitted.statusCode, 201);
   const applicationInsert = writes.find(({ sql }) => sql.startsWith('INSERT INTO applications'));
   assert.equal(applicationInsert.params[2], 'applicant-1');
 
+  pool.setApplicantRoles(['hiring']);
+  const ineligible = await callApply();
+  assert.equal(ineligible.statusCode, 403);
+  assert.equal(ineligible.body.code, 'ineligible_applicant_role');
+
+  pool.setApplicantRoles(['customer']);
   duplicate = true;
   const repeated = await callApply();
   assert.equal(repeated.statusCode, 409);
   assert.equal(repeated.body.code, 'duplicate_application');
+});
+
+test('job discovery applies category and subcategory filters to both count and results', async () => {
+  const queries = [];
+  const pool = {
+    async query(sql, params = []) {
+      const normalized = sql.replace(/\s+/g, ' ').trim();
+      queries.push({ sql: normalized, params });
+      if (normalized.startsWith('SELECT COUNT(*) AS total FROM jobs j')) return [[{ total: 0 }]];
+      if (normalized.startsWith('SELECT j.*, u.name AS employer_name')) return [[]];
+      throw new Error(`Unexpected job discovery SQL: ${normalized}`);
+    },
+  };
+  const handlers = new Map();
+  const router = {};
+  for (const method of ['get', 'post', 'put', 'patch', 'delete']) {
+    router[method] = (path, ...callbacks) => handlers.set(`${method.toUpperCase()} ${path}`, callbacks);
+  }
+  registerJobsRecruitmentRoutes(router, { pool, config, authenticate: (req, res, next) => next() });
+  const listRoute = handlers.get('GET /marketplace/jobs');
+  const response = {
+    statusCode: 200,
+    body: null,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+  };
+  await listRoute[0]({
+    query: { categoryId: 'job-category', subcategoryId: 'job-subcategory' },
+  }, response, (error) => { if (error) throw error; });
+
+  assert.equal(response.statusCode, 200);
+  assert.match(queries[0].sql, /j\.category_id = \?/);
+  assert.match(queries[0].sql, /j\.subcategory_id = \?/);
+  assert.deepEqual(queries[0].params, ['job-category', 'job-subcategory']);
+  assert.deepEqual(queries[1].params.slice(0, 2), ['job-category', 'job-subcategory']);
 });
 
 test('Phase 14 inbox pagination omits customer and owner identifiers and scopes to authenticated owner', async () => {
