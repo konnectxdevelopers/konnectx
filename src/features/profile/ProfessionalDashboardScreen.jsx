@@ -237,10 +237,16 @@ export default function ProfessionalDashboardScreen({
           actionLabel="Update Availability"
           icon="calendar-clock-outline"
           onAction={editProfile}
-          subtitle="Incoming client requests and confirmed appointments will appear here."
-          title="No pending requests"
+          subtitle="Manage service request availability and update your booking schedule."
+          title="Availability and booking requests"
         />
       </DashboardSection>
+      <AppButton
+        icon="calendar-check-outline"
+        onPress={() => router.push('/service-bookings?view=provider&role=professional')}
+        title="Manage service bookings"
+        variant="secondary"
+      />
     </View>
   );
 
@@ -296,13 +302,18 @@ export default function ProfessionalDashboardScreen({
     <View style={styles.stack}>
       <DashboardSection subtitle="Client schedule" title="Bookings">
         <DashboardModuleCard
-          actionLabel="Set Availability"
+          actionLabel="Open bookings"
           icon="calendar-month-outline"
-          onAction={editProfile}
-          subtitle="Your upcoming client sessions will be organized here."
-          title="No bookings scheduled"
+          onAction={() => router.push('/service-bookings?view=provider&role=professional')}
+          subtitle="Accept requests, manage appointment times, and mark work complete."
+          title="Manage client appointments"
         />
       </DashboardSection>
+      <AppButton
+        onPress={() => router.push('/marketplace-enquiries?view=received')}
+        title="Review enquiries"
+        variant="outline"
+      />
     </View>
   );
 

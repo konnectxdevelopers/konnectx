@@ -332,6 +332,206 @@ CREATE TABLE IF NOT EXISTS product_category_rules (
     FOREIGN KEY (category_id) REFERENCES categories (id)
 );
 
+CREATE TABLE IF NOT EXISTS commerce_carts (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  customer_user_id CHAR(36) NOT NULL,
+  seller_user_id CHAR(36) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY commerce_cart_customer_unique (customer_user_id),
+  KEY commerce_cart_seller_idx (seller_user_id),
+  CONSTRAINT commerce_cart_customer_fk
+    FOREIGN KEY (customer_user_id) REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT commerce_cart_seller_fk
+    FOREIGN KEY (seller_user_id) REFERENCES users (id)
+);
+
+CREATE TABLE IF NOT EXISTS commerce_cart_items (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  cart_id CHAR(36) NOT NULL,
+  product_id CHAR(36) NOT NULL,
+  variant_id CHAR(36) NULL,
+  variant_key CHAR(36) NOT NULL,
+  quantity INT UNSIGNED NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY commerce_cart_product_variant_unique (cart_id, product_id, variant_key),
+  KEY commerce_cart_items_product_idx (product_id),
+  CONSTRAINT commerce_cart_items_cart_fk
+    FOREIGN KEY (cart_id) REFERENCES commerce_carts (id) ON DELETE CASCADE,
+  CONSTRAINT commerce_cart_items_product_fk
+    FOREIGN KEY (product_id) REFERENCES products (id)
+);
+
+CREATE TABLE IF NOT EXISTS commerce_addresses (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  customer_user_id CHAR(36) NOT NULL,
+  label VARCHAR(60) NOT NULL,
+  full_name VARCHAR(160) NOT NULL,
+  phone VARCHAR(32) NOT NULL,
+  address_line_1 VARCHAR(240) NOT NULL,
+  address_line_2 VARCHAR(240) NULL,
+  city VARCHAR(120) NOT NULL,
+  state VARCHAR(120) NULL,
+  postal_code VARCHAR(24) NOT NULL,
+  country VARCHAR(80) NOT NULL,
+  is_default BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY commerce_addresses_customer_idx (customer_user_id, is_default, created_at),
+  CONSTRAINT commerce_addresses_customer_fk
+    FOREIGN KEY (customer_user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS commerce_orders (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  customer_user_id CHAR(36) NOT NULL,
+  seller_user_id CHAR(36) NOT NULL,
+  address_id CHAR(36) NULL,
+  address_snapshot JSON NULL,
+  pickup_location_id CHAR(36) NULL,
+  pickup_snapshot JSON NULL,
+  contact_name VARCHAR(160) NOT NULL,
+  contact_phone VARCHAR(32) NOT NULL,
+  fulfillment_method VARCHAR(16) NOT NULL,
+  customer_notes VARCHAR(1000) NULL,
+  currency VARCHAR(8) NOT NULL,
+  items_subtotal_amount DECIMAL(12, 2) NOT NULL,
+  shipping_estimate_amount DECIMAL(12, 2) NULL,
+  tax_amount DECIMAL(12, 2) NULL,
+  total_amount DECIMAL(12, 2) NULL,
+  reservation_expires_at DATETIME NULL,
+  status VARCHAR(32) NOT NULL DEFAULT 'pending_payment',
+  payment_status VARCHAR(24) NOT NULL DEFAULT 'pending',
+  idempotency_key VARCHAR(100) NOT NULL,
+  request_hash CHAR(64) NOT NULL,
+  cart_fingerprint CHAR(64) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY commerce_order_customer_idempotency_unique (customer_user_id, idempotency_key),
+  KEY commerce_orders_customer_idx (customer_user_id, created_at),
+  KEY commerce_orders_seller_idx (seller_user_id, status, created_at),
+  KEY commerce_orders_status_expiry_idx (status, reservation_expires_at),
+  CONSTRAINT commerce_orders_customer_fk
+    FOREIGN KEY (customer_user_id) REFERENCES users (id),
+  CONSTRAINT commerce_orders_seller_fk
+    FOREIGN KEY (seller_user_id) REFERENCES users (id),
+  CONSTRAINT commerce_orders_address_fk
+    FOREIGN KEY (address_id) REFERENCES commerce_addresses (id) ON DELETE SET NULL,
+  CONSTRAINT commerce_orders_pickup_fk
+    FOREIGN KEY (pickup_location_id) REFERENCES business_shop_locations (id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS commerce_seller_orders (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  order_id CHAR(36) NOT NULL,
+  seller_user_id CHAR(36) NOT NULL,
+  status VARCHAR(32) NOT NULL DEFAULT 'pending_payment',
+  fulfillment_method VARCHAR(16) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY commerce_seller_order_unique (order_id, seller_user_id),
+  KEY commerce_seller_orders_inbox_idx (seller_user_id, status, created_at),
+  CONSTRAINT commerce_seller_orders_order_fk
+    FOREIGN KEY (order_id) REFERENCES commerce_orders (id) ON DELETE CASCADE,
+  CONSTRAINT commerce_seller_orders_seller_fk
+    FOREIGN KEY (seller_user_id) REFERENCES users (id)
+);
+
+CREATE TABLE IF NOT EXISTS commerce_order_items (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  order_id CHAR(36) NOT NULL,
+  seller_order_id CHAR(36) NOT NULL,
+  product_id CHAR(36) NOT NULL,
+  variant_id CHAR(36) NULL,
+  product_name VARCHAR(180) NOT NULL,
+  product_sku VARCHAR(100) NULL,
+  variant_snapshot JSON NULL,
+  return_policy_snapshot TEXT NULL,
+  unit_price DECIMAL(10, 2) NOT NULL,
+  quantity INT UNSIGNED NOT NULL,
+  line_total DECIMAL(12, 2) NOT NULL,
+  currency VARCHAR(8) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY commerce_order_items_order_idx (order_id),
+  KEY commerce_order_items_seller_idx (seller_order_id),
+  CONSTRAINT commerce_order_items_order_fk
+    FOREIGN KEY (order_id) REFERENCES commerce_orders (id) ON DELETE CASCADE,
+  CONSTRAINT commerce_order_items_seller_order_fk
+    FOREIGN KEY (seller_order_id) REFERENCES commerce_seller_orders (id),
+  CONSTRAINT commerce_order_items_product_fk
+    FOREIGN KEY (product_id) REFERENCES products (id)
+);
+
+CREATE TABLE IF NOT EXISTS commerce_inventory_movements (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  product_id CHAR(36) NOT NULL,
+  variant_id CHAR(36) NULL,
+  order_id CHAR(36) NULL,
+  order_item_id CHAR(36) NULL,
+  changed_by_user_id CHAR(36) NULL,
+  quantity_delta INT NOT NULL,
+  reason VARCHAR(48) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY commerce_inventory_product_idx (product_id, created_at),
+  KEY commerce_inventory_order_idx (order_id),
+  CONSTRAINT commerce_inventory_product_fk
+    FOREIGN KEY (product_id) REFERENCES products (id),
+  CONSTRAINT commerce_inventory_order_fk
+    FOREIGN KEY (order_id) REFERENCES commerce_orders (id),
+  CONSTRAINT commerce_inventory_order_item_fk
+    FOREIGN KEY (order_item_id) REFERENCES commerce_order_items (id),
+  CONSTRAINT commerce_inventory_actor_fk
+    FOREIGN KEY (changed_by_user_id) REFERENCES users (id)
+);
+
+CREATE TABLE IF NOT EXISTS commerce_order_status_history (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  order_id CHAR(36) NOT NULL,
+  seller_order_id CHAR(36) NULL,
+  from_status VARCHAR(32) NULL,
+  to_status VARCHAR(32) NOT NULL,
+  actor_user_id CHAR(36) NULL,
+  reason VARCHAR(500) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY commerce_order_history_idx (order_id, created_at),
+  CONSTRAINT commerce_order_history_order_fk
+    FOREIGN KEY (order_id) REFERENCES commerce_orders (id) ON DELETE CASCADE,
+  CONSTRAINT commerce_order_history_seller_order_fk
+    FOREIGN KEY (seller_order_id) REFERENCES commerce_seller_orders (id),
+  CONSTRAINT commerce_order_history_actor_fk
+    FOREIGN KEY (actor_user_id) REFERENCES users (id)
+);
+
+CREATE TABLE IF NOT EXISTS commerce_payments (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  order_id CHAR(36) NOT NULL,
+  provider VARCHAR(40) NOT NULL,
+  provider_payment_id VARCHAR(160) NULL,
+  amount DECIMAL(12, 2) NOT NULL,
+  currency VARCHAR(8) NOT NULL,
+  status VARCHAR(24) NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY commerce_payment_provider_id_unique (provider, provider_payment_id),
+  KEY commerce_payments_order_idx (order_id, created_at),
+  CONSTRAINT commerce_payments_order_fk
+    FOREIGN KEY (order_id) REFERENCES commerce_orders (id)
+);
+
+CREATE TABLE IF NOT EXISTS commerce_payment_events (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  provider VARCHAR(40) NOT NULL,
+  provider_event_id VARCHAR(180) NOT NULL,
+  order_id CHAR(36) NOT NULL,
+  event_type VARCHAR(48) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY commerce_payment_event_unique (provider, provider_event_id),
+  KEY commerce_payment_events_order_idx (order_id, created_at),
+  CONSTRAINT commerce_payment_events_order_fk
+    FOREIGN KEY (order_id) REFERENCES commerce_orders (id)
+);
+
 CREATE TABLE IF NOT EXISTS jobs (
   id CHAR(36) NOT NULL PRIMARY KEY,
   employer_user_id CHAR(36) NOT NULL,
@@ -372,4 +572,242 @@ CREATE TABLE IF NOT EXISTS freelance_projects (
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   KEY projects_client_idx (client_user_id, status),
   KEY projects_discovery_idx (status, category_id, budget)
+);
+
+CREATE TABLE IF NOT EXISTS service_availability_exceptions (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  service_id CHAR(36) NOT NULL,
+  exception_date DATE NOT NULL,
+  is_blocked BOOLEAN NOT NULL DEFAULT TRUE,
+  start_time TIME NULL,
+  end_time TIME NULL,
+  note VARCHAR(240) NULL,
+  created_by_user_id CHAR(36) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY service_availability_exception_date_unique (service_id, exception_date),
+  KEY service_availability_exception_date_idx (exception_date, service_id),
+  CONSTRAINT service_availability_exception_service_fk
+    FOREIGN KEY (service_id) REFERENCES services (id),
+  CONSTRAINT service_availability_exception_creator_fk
+    FOREIGN KEY (created_by_user_id) REFERENCES users (id)
+);
+
+CREATE TABLE IF NOT EXISTS service_bookings (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  service_id CHAR(36) NOT NULL,
+  customer_user_id CHAR(36) NOT NULL,
+  provider_user_id CHAR(36) NOT NULL,
+  provider_role VARCHAR(24) NOT NULL,
+  idempotency_key VARCHAR(100) NOT NULL,
+  request_hash CHAR(64) NOT NULL,
+  status VARCHAR(32) NOT NULL DEFAULT 'pending_confirmation',
+  starts_at DATETIME(3) NOT NULL,
+  ends_at DATETIME(3) NOT NULL,
+  busy_until DATETIME(3) NOT NULL,
+  time_zone VARCHAR(80) NOT NULL,
+  delivery_method VARCHAR(32) NOT NULL,
+  service_location VARCHAR(500) NULL,
+  customer_name VARCHAR(160) NOT NULL,
+  customer_phone VARCHAR(32) NOT NULL,
+  customer_notes TEXT NULL,
+  selected_options JSON NULL,
+  price_amount DECIMAL(10, 2) NULL,
+  price_currency CHAR(3) NULL,
+  requested_starts_at DATETIME(3) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY service_booking_customer_idempotency_unique (customer_user_id, idempotency_key),
+  KEY service_bookings_provider_status_start_idx (provider_user_id, status, starts_at),
+  KEY service_bookings_customer_status_start_idx (customer_user_id, status, starts_at),
+  KEY service_bookings_service_start_idx (service_id, starts_at),
+  CONSTRAINT service_bookings_service_fk
+    FOREIGN KEY (service_id) REFERENCES services (id),
+  CONSTRAINT service_bookings_customer_fk
+    FOREIGN KEY (customer_user_id) REFERENCES users (id),
+  CONSTRAINT service_bookings_provider_fk
+    FOREIGN KEY (provider_user_id) REFERENCES users (id),
+  CONSTRAINT service_bookings_provider_role_fk
+    FOREIGN KEY (provider_user_id, provider_role) REFERENCES user_roles (user_id, role)
+);
+
+CREATE TABLE IF NOT EXISTS service_booking_slot_claims (
+  provider_user_id CHAR(36) NOT NULL,
+  slot_start_utc DATETIME(3) NOT NULL,
+  booking_id CHAR(36) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (provider_user_id, slot_start_utc),
+  UNIQUE KEY service_booking_slot_claim_booking_unique (booking_id, slot_start_utc),
+  KEY service_booking_slot_claim_booking_idx (booking_id),
+  CONSTRAINT service_booking_slot_claim_provider_fk
+    FOREIGN KEY (provider_user_id) REFERENCES users (id),
+  CONSTRAINT service_booking_slot_claim_booking_fk
+    FOREIGN KEY (booking_id) REFERENCES service_bookings (id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS service_booking_status_history (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  booking_id CHAR(36) NOT NULL,
+  from_status VARCHAR(32) NULL,
+  to_status VARCHAR(32) NOT NULL,
+  actor_user_id CHAR(36) NOT NULL,
+  reason VARCHAR(1000) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY service_booking_history_booking_idx (booking_id, created_at),
+  CONSTRAINT service_booking_history_booking_fk
+    FOREIGN KEY (booking_id) REFERENCES service_bookings (id),
+  CONSTRAINT service_booking_history_actor_fk
+    FOREIGN KEY (actor_user_id) REFERENCES users (id)
+);
+
+CREATE TABLE IF NOT EXISTS service_booking_events (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  booking_id CHAR(36) NOT NULL,
+  event_type VARCHAR(32) NOT NULL,
+  payload JSON NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY service_booking_events_booking_idx (booking_id, created_at),
+  KEY service_booking_events_type_idx (event_type, created_at),
+  CONSTRAINT service_booking_events_booking_fk
+    FOREIGN KEY (booking_id) REFERENCES service_bookings (id)
+);
+
+CREATE TABLE IF NOT EXISTS conversations (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  context_type VARCHAR(24) NOT NULL,
+  context_id CHAR(36) NOT NULL,
+  context_title VARCHAR(180) NOT NULL,
+  created_by_user_id CHAR(36) NOT NULL,
+  last_message_at DATETIME(3) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY conversations_context_unique (context_type, context_id),
+  KEY conversations_last_message_idx (last_message_at, id),
+  CONSTRAINT conversations_creator_fk
+    FOREIGN KEY (created_by_user_id) REFERENCES users (id)
+);
+
+CREATE TABLE IF NOT EXISTS conversation_participants (
+  conversation_id CHAR(36) NOT NULL,
+  user_id CHAR(36) NOT NULL,
+  participant_role VARCHAR(32) NOT NULL,
+  last_read_at DATETIME(3) NULL,
+  joined_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (conversation_id, user_id),
+  KEY conversation_participants_user_idx (user_id, joined_at),
+  CONSTRAINT conversation_participants_conversation_fk
+    FOREIGN KEY (conversation_id) REFERENCES conversations (id) ON DELETE CASCADE,
+  CONSTRAINT conversation_participants_user_fk
+    FOREIGN KEY (user_id) REFERENCES users (id)
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  conversation_id CHAR(36) NOT NULL,
+  sender_user_id CHAR(36) NOT NULL,
+  body TEXT NULL,
+  idempotency_key VARCHAR(100) NOT NULL,
+  request_hash CHAR(64) NOT NULL,
+  delivered_at DATETIME(3) NULL,
+  read_at DATETIME(3) NULL,
+  created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY messages_sender_idempotency_unique
+    (conversation_id, sender_user_id, idempotency_key),
+  KEY messages_conversation_created_idx (conversation_id, created_at, id),
+  KEY messages_conversation_unread_idx (conversation_id, sender_user_id, read_at),
+  CONSTRAINT messages_conversation_fk
+    FOREIGN KEY (conversation_id) REFERENCES conversations (id) ON DELETE CASCADE,
+  CONSTRAINT messages_sender_participant_fk
+    FOREIGN KEY (conversation_id, sender_user_id)
+    REFERENCES conversation_participants (conversation_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS message_attachments (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  message_id CHAR(36) NOT NULL,
+  media_asset_id CHAR(36) NOT NULL,
+  object_key VARCHAR(512) NOT NULL,
+  file_name VARCHAR(255) NOT NULL,
+  content_type VARCHAR(120) NOT NULL,
+  byte_size BIGINT UNSIGNED NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY message_attachments_asset_unique (message_id, media_asset_id),
+  KEY message_attachments_message_idx (message_id, created_at),
+  CONSTRAINT message_attachments_message_fk
+    FOREIGN KEY (message_id) REFERENCES messages (id) ON DELETE CASCADE,
+  CONSTRAINT message_attachments_media_fk
+    FOREIGN KEY (media_asset_id) REFERENCES media_assets (id)
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  user_id CHAR(36) NOT NULL,
+  category VARCHAR(32) NOT NULL,
+  event_type VARCHAR(64) NOT NULL,
+  title VARCHAR(180) NOT NULL,
+  body VARCHAR(500) NOT NULL,
+  target_type VARCHAR(32) NULL,
+  target_id CHAR(36) NULL,
+  target_url VARCHAR(255) NULL,
+  dedupe_key VARCHAR(180) NOT NULL,
+  read_at DATETIME(3) NULL,
+  created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY notifications_user_dedupe_unique (user_id, dedupe_key),
+  KEY notifications_user_created_idx (user_id, created_at, id),
+  KEY notifications_user_unread_idx (user_id, read_at, created_at),
+  CONSTRAINT notifications_user_fk
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS notification_preferences (
+  user_id CHAR(36) NOT NULL,
+  category VARCHAR(32) NOT NULL,
+  email_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  push_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, category),
+  CONSTRAINT notification_preferences_user_fk
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS device_tokens (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  user_id CHAR(36) NOT NULL,
+  token_hash CHAR(64) NOT NULL,
+  token_value VARCHAR(512) NOT NULL,
+  platform VARCHAR(16) NOT NULL,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  last_seen_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY device_tokens_hash_unique (token_hash),
+  KEY device_tokens_user_active_idx (user_id, is_active, last_seen_at),
+  CONSTRAINT device_tokens_user_fk
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS notification_deliveries (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  notification_id CHAR(36) NOT NULL,
+  user_id CHAR(36) NOT NULL,
+  channel VARCHAR(16) NOT NULL,
+  target_key VARCHAR(100) NOT NULL,
+  device_token_id CHAR(36) NULL,
+  status VARCHAR(32) NOT NULL DEFAULT 'queued',
+  attempt_count INT UNSIGNED NOT NULL DEFAULT 0,
+  available_at DATETIME(3) NULL,
+  claimed_at DATETIME(3) NULL,
+  provider_ticket_id VARCHAR(100) NULL,
+  last_error VARCHAR(120) NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY notification_deliveries_target_unique
+    (notification_id, channel, target_key),
+  KEY notification_deliveries_queue_idx (status, available_at, created_at),
+  KEY notification_deliveries_receipt_idx (channel, status, created_at),
+  CONSTRAINT notification_deliveries_notification_fk
+    FOREIGN KEY (notification_id) REFERENCES notifications (id) ON DELETE CASCADE,
+  CONSTRAINT notification_deliveries_user_fk
+    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT notification_deliveries_device_fk
+    FOREIGN KEY (device_token_id) REFERENCES device_tokens (id) ON DELETE SET NULL
 );

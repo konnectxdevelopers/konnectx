@@ -52,6 +52,65 @@ export async function getServiceDetailRequest(id) {
   return apiRequest(`/api/v1/services/${encodeURIComponent(id)}`);
 }
 
+export async function getServiceAvailabilityRequest(id, params = {}) {
+  return apiRequest(
+    `/api/v1/marketplace/services/${encodeURIComponent(id)}/availability${buildQuery(params)}`
+  );
+}
+
+export async function createServiceBookingRequest(session, serviceId, payload, idempotencyKey) {
+  return apiRequest(`/api/v1/marketplace/services/${encodeURIComponent(serviceId)}/bookings`, {
+    method: 'POST',
+    headers: {
+      ...authHeaders(session),
+      'Idempotency-Key': idempotencyKey,
+    },
+    body: jsonBody(payload),
+  });
+}
+
+export async function getServiceBookingsRequest(session, params = {}) {
+  return apiRequest(`/api/v1/marketplace/bookings${buildQuery(params)}`, {
+    headers: authHeaders(session),
+  });
+}
+
+export async function updateServiceBookingRequest(session, bookingId, payload) {
+  return apiRequest(`/api/v1/marketplace/bookings/${encodeURIComponent(bookingId)}`, {
+    method: 'PATCH',
+    headers: authHeaders(session),
+    body: jsonBody(payload),
+  });
+}
+
+export async function blockServiceDateRequest(session, serviceId, role, date, note) {
+  return apiRequest(
+    `/api/v1/marketplace/services/${encodeURIComponent(serviceId)}/booking-blocked-dates`,
+    {
+      method: 'POST',
+      headers: authHeaders(session),
+      body: jsonBody({ role, date, note }),
+    }
+  );
+}
+
+export async function getServiceBlockedDateRequest(session, serviceId, date) {
+  return apiRequest(
+    `/api/v1/marketplace/services/${encodeURIComponent(serviceId)}/booking-blocked-dates${buildQuery({ date })}`,
+    { headers: authHeaders(session) }
+  );
+}
+
+export async function unblockServiceDateRequest(session, serviceId, date) {
+  return apiRequest(
+    `/api/v1/marketplace/services/${encodeURIComponent(serviceId)}/booking-blocked-dates/${encodeURIComponent(date)}`,
+    {
+      method: 'DELETE',
+      headers: authHeaders(session),
+    }
+  );
+}
+
 export async function getProfessionalServicesRequest(id, params = {}) {
   return apiRequest(
     `/api/v1/professionals/${encodeURIComponent(id)}/services${buildQuery(params)}`
@@ -234,8 +293,10 @@ export async function getBusinessCategoriesRequest(session) {
   });
 }
 
-export async function getFavoritesRequest(session) {
-  return apiRequest('/api/v1/marketplace/favorites', { headers: authHeaders(session) });
+export async function getFavoritesRequest(session, params = {}) {
+  return apiRequest(`/api/v1/marketplace/favorites${buildQuery(params)}`, {
+    headers: authHeaders(session),
+  });
 }
 
 export async function saveFavoriteRequest(session, type, id) {
@@ -253,16 +314,16 @@ export async function removeFavoriteRequest(session, type, id) {
   );
 }
 
-export async function sendEnquiryRequest(session, type, id, message) {
+export async function sendEnquiryRequest(session, type, id, message, contactPreference = 'in_app') {
   return apiRequest('/api/v1/marketplace/enquiries', {
     method: 'POST',
     headers: authHeaders(session),
-    body: jsonBody({ type, id, message }),
+    body: jsonBody({ type, id, message, contactPreference }),
   });
 }
 
-export async function listEnquiriesRequest(session, view) {
-  return apiRequest(`/api/v1/marketplace/enquiries${buildQuery({ view })}`, {
+export async function listEnquiriesRequest(session, view, params = {}) {
+  return apiRequest(`/api/v1/marketplace/enquiries${buildQuery({ view, ...params })}`, {
     headers: authHeaders(session),
   });
 }
@@ -556,6 +617,105 @@ export async function getProductInventoryHistoryRequest(session, productId) {
 
 export async function getPublicProductDetailRequest(id) {
   return apiRequest(`/api/v1/marketplace/products/${encodeURIComponent(id)}`);
+}
+
+export async function getCommerceCartRequest(session) {
+  return apiRequest('/api/v1/marketplace/cart', { headers: authHeaders(session) });
+}
+
+export async function addCommerceCartItemRequest(session, productId, variantId, quantity = 1) {
+  return apiRequest('/api/v1/marketplace/cart/items', {
+    method: 'POST',
+    headers: authHeaders(session),
+    body: jsonBody({ productId, variantId, quantity }),
+  });
+}
+
+export async function updateCommerceCartItemRequest(session, itemId, quantity) {
+  return apiRequest(`/api/v1/marketplace/cart/items/${encodeURIComponent(itemId)}`, {
+    method: 'PATCH',
+    headers: authHeaders(session),
+    body: jsonBody({ quantity }),
+  });
+}
+
+export async function removeCommerceCartItemRequest(session, itemId) {
+  return apiRequest(`/api/v1/marketplace/cart/items/${encodeURIComponent(itemId)}`, {
+    method: 'DELETE',
+    headers: authHeaders(session),
+  });
+}
+
+export async function getCommerceAddressesRequest(session) {
+  return apiRequest('/api/v1/marketplace/addresses', { headers: authHeaders(session) });
+}
+
+export async function createCommerceAddressRequest(session, payload) {
+  return apiRequest('/api/v1/marketplace/addresses', {
+    method: 'POST',
+    headers: authHeaders(session),
+    body: jsonBody(payload),
+  });
+}
+
+export async function updateCommerceAddressRequest(session, addressId, payload) {
+  return apiRequest(`/api/v1/marketplace/addresses/${encodeURIComponent(addressId)}`, {
+    method: 'PATCH',
+    headers: authHeaders(session),
+    body: jsonBody(payload),
+  });
+}
+
+export async function deleteCommerceAddressRequest(session, addressId) {
+  return apiRequest(`/api/v1/marketplace/addresses/${encodeURIComponent(addressId)}`, {
+    method: 'DELETE',
+    headers: authHeaders(session),
+  });
+}
+
+export async function createCommerceOrderRequest(session, payload, idempotencyKey) {
+  return apiRequest('/api/v1/marketplace/orders', {
+    method: 'POST',
+    headers: {
+      ...authHeaders(session),
+      'Idempotency-Key': idempotencyKey,
+    },
+    body: jsonBody(payload),
+  });
+}
+
+export async function getCommerceOrdersRequest(session, params = {}) {
+  return apiRequest(`/api/v1/marketplace/orders${buildQuery(params)}`, {
+    headers: authHeaders(session),
+  });
+}
+
+export async function getCommerceOrderDetailRequest(session, orderId) {
+  return apiRequest(`/api/v1/marketplace/orders/${encodeURIComponent(orderId)}`, {
+    headers: authHeaders(session),
+  });
+}
+
+export async function updateCommerceOrderRequest(session, orderId, payload) {
+  return apiRequest(`/api/v1/marketplace/orders/${encodeURIComponent(orderId)}`, {
+    method: 'PATCH',
+    headers: authHeaders(session),
+    body: jsonBody(payload),
+  });
+}
+
+export async function getBusinessOrdersRequest(session, params = {}) {
+  return apiRequest(`/api/v1/business/orders${buildQuery(params)}`, {
+    headers: authHeaders(session),
+  });
+}
+
+export async function updateBusinessOrderRequest(session, orderId, payload) {
+  return apiRequest(`/api/v1/business/orders/${encodeURIComponent(orderId)}`, {
+    method: 'PATCH',
+    headers: authHeaders(session),
+    body: jsonBody(payload),
+  });
 }
 
 // Phase 10: Jobs, Employment & Recruitment APIs

@@ -20,6 +20,7 @@ export function createDatabasePool(config) {
     password: decodeURIComponent(url.password),
     database,
     ssl,
+    timezone: 'Z',
     waitForConnections: true,
     connectionLimit: 10,
     enableKeepAlive: true,

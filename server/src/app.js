@@ -19,6 +19,26 @@ export function createApp({ pool, config }) {
     standardHeaders: true,
     legacyHeaders: false,
   });
+  const enquiryLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      code: 'rate_limited',
+      message: 'Too many enquiries were sent. Please wait before trying again.',
+    },
+  });
+  const messageSendLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 45,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      code: 'rate_limited',
+      message: 'Too many messages were sent. Please wait before trying again.',
+    },
+  });
 
   app.disable('x-powered-by');
   app.use(helmet());
@@ -39,6 +59,14 @@ export function createApp({ pool, config }) {
   }));
   app.use(express.json({ limit: '1mb' }));
   app.use(['/api/v1/auth', '/auth'], authLimiter);
+  app.post(
+    ['/api/v1/marketplace/enquiries', '/marketplace/enquiries'],
+    enquiryLimiter
+  );
+  app.post(
+    ['/api/v1/messages/conversations/:id/messages', '/messages/conversations/:id/messages'],
+    messageSendLimiter
+  );
 
   const healthCheck = async (req, res) => {
     try {
@@ -63,7 +91,13 @@ export function createApp({ pool, config }) {
   };
   app.get(['/health', '/api/v1/health'], healthCheck);
 
-  const apiRouter = createApiRouter({ express, pool, config, authenticate, sendEmail });
+  const apiRouter = createApiRouter({
+    express,
+    pool,
+    config,
+    authenticate,
+    sendEmail,
+  });
   app.use('/api/v1', apiRouter);
   app.use(apiRouter);
 

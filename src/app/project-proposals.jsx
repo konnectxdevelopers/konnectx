@@ -16,6 +16,7 @@ import {
   LoadingState,
   useToast,
 } from '../components/ui';
+import MessageInteractionButton from '../components/MessageInteractionButton';
 import {
   getOwnerProposalsRequest,
   getProposalAttachmentUrlRequest,
@@ -207,6 +208,7 @@ export default function ProjectProposalsScreen() {
                 </View>
               ) : null}
               <View style={styles.actions}>
+                <MessageInteractionButton contextType="proposal" contextId={prop.id} />
                 {prop.attachments?.map((att) => (
                   <AppButton
                     key={att.id}

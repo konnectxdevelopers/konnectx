@@ -4,6 +4,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../auth/AuthProvider';
+import MessageInteractionButton from '../../components/MessageInteractionButton';
 import {
   AppButton,
   AppHeader,
@@ -242,10 +243,13 @@ export default function ProjectDetailScreen() {
           />
 
           {myProposal ? (
-            <InlineAlert
-              message={`You submitted a proposal. Current status: ${myProposal.status}.`}
-              variant="success"
-            />
+            <>
+              <InlineAlert
+                message={`You submitted a proposal. Current status: ${myProposal.status}.`}
+                variant="success"
+              />
+              <MessageInteractionButton contextType="proposal" contextId={myProposal.id} />
+            </>
           ) : project.isProposalExpired || project.status !== 'published' ? (
             <InlineAlert message="This project is no longer accepting proposals." variant="warning" />
           ) : !session?.token ? (

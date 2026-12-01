@@ -17,6 +17,7 @@ import {
   LoadingState,
   useToast,
 } from '../../components/ui';
+import ContactPreferencePicker from '../../components/ui/ContactPreferencePicker';
 import { formatProductPrice } from '../../features/marketplace/ProductCard';
 import {
   getFavoritesRequest,
@@ -24,6 +25,7 @@ import {
   removeFavoriteRequest,
   saveFavoriteRequest,
   sendEnquiryRequest,
+  addCommerceCartItemRequest,
 } from '../../services/marketplace/marketplaceService';
 import { colors, radii, spacing } from '../../theme/tokens';
 
@@ -46,9 +48,11 @@ export default function ProductDetailScreen() {
   const [selectedMediaIndex, setSelectedMediaIndex] = useState(0);
   const [selectedVariantId, setSelectedVariantId] = useState(null);
   const [isSaved, setIsSaved] = useState(false);
+  const [addingToCart, setAddingToCart] = useState(false);
 
   const [enquiryOpen, setEnquiryOpen] = useState(false);
   const [enquiryMessage, setEnquiryMessage] = useState('');
+  const [contactPreference, setContactPreference] = useState('in_app');
   const [enquirySaving, setEnquirySaving] = useState(false);
   const [enquiryError, setEnquiryError] = useState(null);
 
@@ -103,11 +107,15 @@ export default function ProductDetailScreen() {
         );
         setIsSaved(saved);
       })
-      .catch(() => {});
+      .catch((requestError) => {
+        if (active) {
+          showToast(requestError?.message || 'Could not load saved state.', 'error');
+        }
+      });
     return () => {
       active = false;
     };
-  }, [id, session]);
+  }, [id, session, showToast]);
 
   const product = detail?.product || null;
   const shopLocation = detail?.shopLocation || null;
@@ -152,6 +160,27 @@ export default function ProductDetailScreen() {
     }
   };
 
+  const addToCart = async () => {
+    if (!session?.token) {
+      showToast('Sign in as a customer to add products to your cart.', 'info');
+      router.push('/login');
+      return;
+    }
+    if (effectiveStockQty < 1 || (activeVariants.length && !selectedVariant)) {
+      showToast('Select an in-stock product option before adding it.', 'warning');
+      return;
+    }
+    setAddingToCart(true);
+    try {
+      await addCommerceCartItemRequest(session, product.id, selectedVariant?.id || null, 1);
+      showToast('Added to your cart.', 'success');
+    } catch (requestError) {
+      showToast(requestError?.message || 'Could not add this product to your cart.', 'error');
+    } finally {
+      setAddingToCart(false);
+    }
+  };
+
   const openEnquiry = () => {
     if (!session?.token) {
       showToast('Sign in as a customer to contact this shop.', 'info');
@@ -159,6 +188,7 @@ export default function ProductDetailScreen() {
     }
     const variantSuffix = selectedVariant ? ` (Variant: ${variantDisplayLabel(selectedVariant)})` : '';
     setEnquiryMessage(`Hi, I am interested in "${product?.name || 'this product'}"${variantSuffix}. Is it currently available?`);
+    setContactPreference('in_app');
     setEnquiryError(null);
     setEnquiryOpen(true);
   };
@@ -171,7 +201,13 @@ export default function ProductDetailScreen() {
     setEnquirySaving(true);
     setEnquiryError(null);
     try {
-      await sendEnquiryRequest(session, 'product', product.id, enquiryMessage.trim());
+      await sendEnquiryRequest(
+        session,
+        'product',
+        product.id,
+        enquiryMessage.trim(),
+        contactPreference
+      );
       setEnquiryOpen(false);
       showToast('Enquiry sent to the shop.', 'success');
     } catch (err) {
@@ -413,9 +449,27 @@ export default function ProductDetailScreen() {
           </View>
 
           <InlineAlert
-            message={detail?.futureCapabilities?.note || 'Online cart, checkout, payment, and order tracking are planned for a future phase. Save items or message the seller directly via enquiry.'}
+            message="Checkout prices are recalculated by the server. Online payment is not configured; unpaid orders expire after 30 minutes and release reserved stock."
             variant="info"
           />
+
+          <View style={styles.ctaRow}>
+            <AppButton
+              containerStyle={styles.ctaBtn}
+              disabled={effectiveStockQty < 1}
+              icon="cart-plus"
+              loading={addingToCart}
+              onPress={addToCart}
+              title="Add to Cart"
+            />
+            <AppButton
+              containerStyle={styles.ctaBtn}
+              icon="cart-outline"
+              onPress={() => router.push('/cart')}
+              title="View Cart"
+              variant="secondary"
+            />
+          </View>
 
           <View style={styles.ctaRow}>
             <AppButton
@@ -444,6 +498,7 @@ export default function ProductDetailScreen() {
             onChangeText={setEnquiryMessage}
             value={enquiryMessage}
           />
+          <ContactPreferencePicker onChange={setContactPreference} value={contactPreference} />
           <AppButton loading={enquirySaving} onPress={submitEnquiry} title="Send Enquiry" />
         </View>
       </AppModal>

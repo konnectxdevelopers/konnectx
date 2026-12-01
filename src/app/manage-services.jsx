@@ -84,6 +84,16 @@ const DELIVERY_METHODS = [
   { value: 'hybrid', label: 'Online and in person' },
 ];
 
+function getDeviceTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+const DEVICE_TIME_ZONE = getDeviceTimeZone();
+
 const EMPTY_FORM = {
   title: '',
   shortDescription: '',
@@ -102,6 +112,10 @@ const EMPTY_FORM = {
   durationValue: '',
   durationUnit: 'hours',
   bookingLeadTimeHours: '',
+  bookingEnabled: false,
+  bookingTimeZone: DEVICE_TIME_ZONE,
+  bookingBufferMinutes: '0',
+  bookingWindowDays: '60',
   city: '',
   state: '',
   area: '',
@@ -122,6 +136,7 @@ function toForm(service) {
   const firstLocation = service.locations?.[0] || {};
   const firstSlot = service.availability?.[0] || {};
   const firstPackage = service.packages?.[0] || {};
+  const bookingConstraints = service.bookingConstraints || {};
   return {
     ...EMPTY_FORM,
     title: service.title || '',
@@ -143,6 +158,10 @@ function toForm(service) {
     bookingLeadTimeHours: service.bookingLeadTimeHours === null || service.bookingLeadTimeHours === undefined
       ? ''
       : String(service.bookingLeadTimeHours),
+    bookingEnabled: bookingConstraints.bookingEnabled === true,
+    bookingTimeZone: bookingConstraints.timeZone || DEVICE_TIME_ZONE,
+    bookingBufferMinutes: String(bookingConstraints.bufferMinutes ?? 0),
+    bookingWindowDays: String(bookingConstraints.bookingWindowDays ?? 60),
     city: firstLocation.city || '',
     state: firstLocation.state || '',
     area: firstLocation.area || '',
@@ -392,6 +411,12 @@ export default function ManageServicesScreen() {
       bookingLeadTimeHours: categoryRules?.supportsBookingLeadTime === false
         ? null
         : form.bookingLeadTimeHours.trim() || null,
+      bookingConstraints: {
+        bookingEnabled: form.bookingEnabled,
+        timeZone: form.bookingTimeZone.trim() || DEVICE_TIME_ZONE,
+        bufferMinutes: Number(form.bookingBufferMinutes || 0),
+        bookingWindowDays: Number(form.bookingWindowDays || 60),
+      },
       locations: form.city.trim()
         ? [{
           city: form.city.trim(),
@@ -879,6 +904,51 @@ export default function ManageServicesScreen() {
         </>
       ) : null}
 
+      <View style={styles.bookingSetup}>
+        <AppText variant="subtitle" color={colors.text}>Appointment booking</AppText>
+        <AppText variant="caption" color={colors.textSecondary}>
+          Enable direct appointment requests for this published service. Quote-only services should stay enquiry-based.
+        </AppText>
+        <AppPressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: form.bookingEnabled }}
+          onPress={() => setField('bookingEnabled', !form.bookingEnabled)}
+          style={[styles.bookingToggle, form.bookingEnabled && styles.bookingToggleActive]}
+        >
+          <AppText
+            variant="label"
+            color={form.bookingEnabled ? colors.inverse : colors.textSecondary}
+          >
+            {form.bookingEnabled ? 'Direct booking enabled' : 'Direct booking disabled'}
+          </AppText>
+        </AppPressable>
+        {form.bookingEnabled ? (
+          <>
+            <AppInput
+              autoCapitalize="none"
+              label="Provider time zone (IANA)"
+              onChangeText={(value) => setField('bookingTimeZone', value)}
+              placeholder="Asia/Kolkata"
+              value={form.bookingTimeZone}
+            />
+            <View style={styles.priceFields}>
+              <AppInput
+                keyboardType="number-pad"
+                label="Buffer after appointment (minutes)"
+                onChangeText={(value) => setField('bookingBufferMinutes', value)}
+                value={form.bookingBufferMinutes}
+              />
+              <AppInput
+                keyboardType="number-pad"
+                label="Booking window (days)"
+                onChangeText={(value) => setField('bookingWindowDays', value)}
+                value={form.bookingWindowDays}
+              />
+            </View>
+          </>
+        ) : null}
+      </View>
+
       <AppInput
         label="What's included (comma-separated, optional)"
         onChangeText={(value) => setField('inclusions', value)}
@@ -1255,6 +1325,26 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceMuted,
   },
   attrGroup: { gap: spacing.xs },
+  bookingSetup: {
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  bookingToggle: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  bookingToggleActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
   priceFields: { flexDirection: 'row', gap: spacing.sm },
   durationUnits: { flex: 1, justifyContent: 'center' },
   mediaActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },

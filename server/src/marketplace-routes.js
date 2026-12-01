@@ -14,6 +14,7 @@ import {
   loadServiceCategoryRulesMap,
   validateServiceCategoryRules,
 } from './service-category-rules.js';
+import { bookingConfigurationError, isValidTimeZone } from './booking-time.js';
 
 const VALID_PROVIDER_ROLES = new Set(['professional', 'business']);
 const VALID_STATUSES = new Set([
@@ -261,6 +262,16 @@ function normalizeService(input, { allowStatus = false } = {}) {
     : isRecord(input.bookingConstraints) && Object.keys(input.bookingConstraints).length <= 20
       ? { value: input.bookingConstraints }
       : { error: 'Booking constraints must be an object with at most 20 fields.' };
+  const bookingConfigurationErrorMessage = bookingConstraints.error
+    ? null
+    : bookingConfigurationError({
+    bookingConstraints: bookingConstraints.value,
+    durationValue: durationValue.value,
+    durationUnit,
+    availability: availability.value,
+    pricingType,
+    price: amount.value,
+    });
   if (
     tags.error ||
     inclusions.error ||
@@ -273,7 +284,8 @@ function normalizeService(input, { allowStatus = false } = {}) {
     packages.error ||
     addons.error ||
     customAttributes.error ||
-    bookingConstraints.error
+    bookingConstraints.error ||
+    bookingConfigurationErrorMessage
   ) {
     return {
       error:
@@ -288,7 +300,8 @@ function normalizeService(input, { allowStatus = false } = {}) {
         packages.error ||
         addons.error ||
         customAttributes.error ||
-        bookingConstraints.error,
+        bookingConstraints.error ||
+        bookingConfigurationErrorMessage,
     };
   }
 
@@ -593,6 +606,16 @@ async function hydrateServices(pool, rows, config) {
     const currency = pricing.currency || null;
     const durationValue = row.duration_value === null ? null : Number(row.duration_value);
     const durationUnit = row.duration_unit || null;
+    const timeZone = bookingConstraints.timeZone || null;
+    const durationMinutes = durationValue === null
+      ? null
+      : durationValue * (durationUnit === 'hours' ? 60 : durationUnit === 'days' ? 1440 : 1);
+    const bookingEnabled = bookingConstraints.bookingEnabled === true &&
+      isValidTimeZone(timeZone) &&
+      durationMinutes > 0 &&
+      availability.length > 0 &&
+      ['fixed', 'per_visit', 'hourly'].includes(pricingType) &&
+      price !== null;
     const media = mediaByService.get(row.id) || [];
     return {
       id: row.id,
@@ -632,6 +655,8 @@ async function hydrateServices(pool, rows, config) {
       addons,
       customAttributes,
       bookingConstraints,
+      isBookable: bookingEnabled,
+      timeZone,
       bookingReadiness: {
         serviceId: row.id,
         listingId: row.id,
@@ -656,9 +681,12 @@ async function hydrateServices(pool, rows, config) {
         constraints: {
           requiresLocation: ['customer_location', 'provider_location', 'hybrid'].includes(row.delivery_method),
           requiresCustomerRequirements: Boolean(row.customer_requirements),
+          timeZone,
+          bufferMinutes: Number(bookingConstraints.bufferMinutes || 0),
+          bookingWindowDays: Number(bookingConstraints.bookingWindowDays || 60),
           ...bookingConstraints,
         },
-        bookingEnabled: false,
+        bookingEnabled,
       },
       media,
       images: media.filter((item) => item.mediaType === 'image'),

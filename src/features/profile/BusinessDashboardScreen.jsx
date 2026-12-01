@@ -396,10 +396,16 @@ export default function BusinessDashboardScreen({
       >
         <DashboardModuleCard
           icon="inbox-outline"
-          subtitle="Customer enquiries and scheduled business bookings will appear here."
-          title="No active enquiries"
+          subtitle="Customer enquiries are managed separately from scheduled service appointments."
+          title="Manage enquiries and appointments"
         />
       </DashboardSection>
+      <AppButton
+        icon="calendar-check-outline"
+        onPress={() => router.push('/service-bookings?view=provider&role=business')}
+        title="Manage service bookings"
+        variant="secondary"
+      />
     </View>
   );
 
@@ -482,6 +488,12 @@ export default function BusinessDashboardScreen({
         <AppButton containerStyle={styles.flexBtn} title="Manage Products" onPress={manageProducts} variant="primary" />
         <AppButton containerStyle={styles.flexBtn} title="Shop Profile" onPress={manageShop} variant="secondary" />
       </View>
+      <AppButton
+        icon="package-variant"
+        onPress={() => router.push('/business-orders')}
+        title="Manage Customer Orders"
+        variant="secondary"
+      />
       <AppButton title="Manage & publish services" onPress={manageServices} variant="outline" />
     </View>
   );
@@ -491,10 +503,17 @@ export default function BusinessDashboardScreen({
       <DashboardSection subtitle="Scheduled appointments" title="Business Bookings">
         <DashboardModuleCard
           icon="calendar-month-outline"
-          subtitle="Incoming customer bookings for your business will appear here."
-          title="No bookings yet"
+          actionLabel="Open bookings"
+          onAction={() => router.push('/service-bookings?view=provider&role=business')}
+          subtitle="Accept requests, propose new times, and manage appointment status."
+          title="Manage customer appointments"
         />
       </DashboardSection>
+      <AppButton
+        onPress={() => router.push('/marketplace-enquiries?view=received')}
+        title="Review enquiries"
+        variant="outline"
+      />
     </View>
   );
 

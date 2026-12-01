@@ -16,6 +16,9 @@ import { registerJobsRecruitmentRoutes } from './jobs-recruitment-routes.js';
 import { registerProjectsProposalsRoutes } from './projects-proposals-routes.js';
 import { registerSearchRecommendationsRoutes } from './search-recommendations-routes.js';
 import { registerUnifiedListingsRoutes } from './unified-listings-routes.js';
+import { registerServiceBookingRoutes } from './service-booking-routes.js';
+import { registerCommerceRoutes } from './commerce-routes.js';
+import { registerCommunicationRoutes } from './communication-routes.js';
 import { syncMarketplaceListing } from './marketplace-listings.js';
 import { createB2Client, deletePrivateObject } from './storage.js';
 
@@ -202,7 +205,13 @@ function ensureRole(role) {
   return typeof role === 'string' && ROLES.has(role);
 }
 
-export function createApiRouter({ express, pool, config, authenticate, sendEmail }) {
+export function createApiRouter({
+  express,
+  pool,
+  config,
+  authenticate,
+  sendEmail,
+}) {
   const router = express.Router();
 
   const signup = async (req, res, next) => {
@@ -1164,6 +1173,13 @@ export function createApiRouter({ express, pool, config, authenticate, sendEmail
   registerMarketplaceRoutes(router, { pool, config, authenticate });
   registerMarketplaceManagementRoutes(router, { pool, authenticate, config });
   registerUnifiedListingsRoutes(router, { pool, config, authenticate });
+  registerServiceBookingRoutes(router, { pool, authenticate });
+  registerCommerceRoutes(router, {
+    pool,
+    authenticate,
+    paymentProvider: config.paymentProviderAdapter || null,
+  });
+  registerCommunicationRoutes(router, { pool, config, authenticate });
 
   return router;
 }

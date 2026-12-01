@@ -6,6 +6,7 @@ import {
   syncMarketplaceListing,
   toCategorySection,
 } from './marketplace-listings.js';
+import { bookingConfigurationError } from './booking-time.js';
 
 export const LISTING_STATUSES = Object.freeze([
   'draft',
@@ -827,6 +828,15 @@ export function normalizeUnifiedListingInput(listingType, input = {}, { isDraft 
     if (customAttributes.error || bookingConstraints.error) {
       return { error: customAttributes.error || bookingConstraints.error };
     }
+    const bookingError = bookingConfigurationError({
+      bookingConstraints: bookingConstraints.value,
+      durationValue: durationValue.value,
+      durationUnit,
+      availability,
+      pricingType,
+      price: price.value,
+    });
+    if (bookingError) return { error: bookingError };
 
     return {
       value: {

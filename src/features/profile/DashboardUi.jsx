@@ -93,6 +93,20 @@ export function DashboardLayout({
             </View>
           </View>
           <View style={styles.headerActions}>
+            <IconButton
+              accessibilityLabel="Messages"
+              icon="message-outline"
+              onPress={() => router.push('/messages')}
+              size="sm"
+              variant="surface"
+            />
+            <IconButton
+              accessibilityLabel="Notifications"
+              icon="bell-outline"
+              onPress={() => router.push('/notifications')}
+              size="sm"
+              variant="surface"
+            />
             {headerActions}
             <IconButton
               accessibilityLabel="Sign out"

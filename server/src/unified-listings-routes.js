@@ -18,6 +18,7 @@ import {
   validateOwnerTransition,
   withTransaction,
 } from './listing-engine.js';
+import { enqueueUserNotification } from './communication-service.js';
 import {
   CANONICAL_LISTING_TYPES,
   normalizeListingType,
@@ -1169,6 +1170,17 @@ export function registerUnifiedListingsRoutes(router, { pool, config, authentica
           userId: req.auth.userId,
           role: 'admin',
           reason: decision.reason || `Moderated: ${action}`,
+        });
+        await enqueueUserNotification(connection, {
+          userId: existing.owner_user_id,
+          category: 'moderation',
+          eventType: 'listing.moderated',
+          title: 'Listing review update',
+          body: `Your listing status is now ${decision.toStatus.replaceAll('_', ' ')}.`,
+          targetType: 'listing',
+          targetId: existing.id,
+          targetUrl: '/my-listings',
+          dedupeKey: `listing-moderation:${existing.id}:${randomUUID()}`,
         });
       });
 

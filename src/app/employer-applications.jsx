@@ -16,6 +16,7 @@ import {
   LoadingState,
   useToast,
 } from '../components/ui';
+import MessageInteractionButton from '../components/MessageInteractionButton';
 import {
   getApplicationAttachmentUrlRequest,
   getEmployerApplicationsRequest,
@@ -206,6 +207,7 @@ export default function EmployerApplicationsScreen() {
                 <AppText variant="caption" color={colors.primary}>Stage: {app.interviewStage}</AppText>
               ) : null}
               <View style={styles.actions}>
+                <MessageInteractionButton contextType="application" contextId={app.id} />
                 {app.attachments?.map((att) => (
                   <AppButton
                     key={att.id}

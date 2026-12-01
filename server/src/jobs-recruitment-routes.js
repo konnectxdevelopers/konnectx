@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { enqueueUserNotification } from './communication-service.js';
 import {
   getModerationPolicy,
   isRecord,
@@ -1186,6 +1187,17 @@ export function registerJobsRecruitmentRoutes(router, { pool, config, authentica
            ) VALUES (?, ?, NULL, 'submitted', ?, ?, ?)`,
           [randomUUID(), applicationId, req.auth.userId, applicantRole, 'Application submitted']
         );
+        await enqueueUserNotification(connection, {
+          userId: job.employer_user_id,
+          category: 'applications',
+          eventType: 'application.received',
+          title: 'New job application',
+          body: 'A candidate applied for one of your jobs.',
+          targetType: 'application',
+          targetId: applicationId,
+          targetUrl: '/employer-applications',
+          dedupeKey: `application-created:${applicationId}`,
+        });
       });
 
       return res.status(201).json({
@@ -1383,12 +1395,13 @@ export function registerJobsRecruitmentRoutes(router, { pool, config, authentica
           [nextStatus, internalNotes.value, interviewStage.value, existing.id]
         );
         if (nextStatus !== existing.status) {
+          const historyId = randomUUID();
           await connection.query(
             `INSERT INTO application_status_history (
                id, application_id, from_status, to_status, changed_by_user_id, changed_by_role, note
              ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
             [
-              randomUUID(),
+              historyId,
               existing.id,
               existing.status,
               nextStatus,
@@ -1397,6 +1410,37 @@ export function registerJobsRecruitmentRoutes(router, { pool, config, authentica
               typeof body.note === 'string' ? body.note.trim().slice(0, 240) : null,
             ]
           );
+          const isShortlisted = nextStatus === 'shortlisted';
+          const isInterview = nextStatus === 'interviewing' ||
+            interviewStage.value !== existing.interview_stage;
+          await enqueueUserNotification(connection, {
+            userId: existing.applicant_user_id,
+            category: 'applications',
+            eventType: isShortlisted ? 'application.shortlisted' : isInterview ? 'application.interview' : 'application.status_changed',
+            title: isShortlisted ? 'You were shortlisted' : isInterview ? 'Interview update' : 'Application update',
+            body: isShortlisted
+              ? 'Your job application was shortlisted.'
+              : isInterview
+                ? 'Your job application has an interview update.'
+                : `Your application status is now ${nextStatus}.`,
+            targetType: 'application',
+            targetId: existing.id,
+            targetUrl: `/job/${encodeURIComponent(existing.job_id)}`,
+            dedupeKey: `application-status:${historyId}`,
+          });
+        } else if (interviewStage.value !== existing.interview_stage) {
+          const eventId = randomUUID();
+          await enqueueUserNotification(connection, {
+            userId: existing.applicant_user_id,
+            category: 'applications',
+            eventType: 'application.interview',
+            title: 'Interview update',
+            body: 'Your job application has an interview update.',
+            targetType: 'application',
+            targetId: existing.id,
+            targetUrl: `/job/${encodeURIComponent(existing.job_id)}`,
+            dedupeKey: `application-interview:${eventId}`,
+          });
         }
       });
 

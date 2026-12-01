@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createB2Client } from './storage.js';
+import { withTransaction } from './listing-engine.js';
+import { enqueueUserNotification } from './communication-service.js';
 import {
   normalizeListingType,
   syncMarketplaceListing,
@@ -29,42 +31,51 @@ const PUBLIC_LISTING_OWNERS = {
   service: `SELECT s.provider_user_id AS owner_id FROM services s
     WHERE s.id = ? AND s.status = 'published' AND EXISTS (
       SELECT 1 FROM marketplace_listings ml WHERE ml.id = s.id AND ml.listing_type = 'service'
-        AND ml.status = 'published' AND ml.is_public = TRUE AND ml.visibility = 'public'
+    AND ml.status = 'published' AND ml.is_public = TRUE AND ml.visibility = 'public'
+    AND ml.moderation_status IN ('not_required', 'approved')
     ) LIMIT 1`,
   product: `SELECT p.seller_user_id AS owner_id FROM products p
     WHERE p.id = ? AND p.status = 'published' AND EXISTS (
       SELECT 1 FROM marketplace_listings ml WHERE ml.id = p.id AND ml.listing_type = 'product'
-        AND ml.status = 'published' AND ml.is_public = TRUE AND ml.visibility = 'public'
+    AND ml.status = 'published' AND ml.is_public = TRUE AND ml.visibility = 'public'
+    AND ml.moderation_status IN ('not_required', 'approved')
     ) LIMIT 1`,
   job: `SELECT j.employer_user_id AS owner_id FROM jobs j
     WHERE j.id = ? AND j.status = 'published' AND EXISTS (
       SELECT 1 FROM marketplace_listings ml WHERE ml.id = j.id AND ml.listing_type = 'job'
-        AND ml.status = 'published' AND ml.is_public = TRUE AND ml.visibility = 'public'
+    AND ml.status = 'published' AND ml.is_public = TRUE AND ml.visibility = 'public'
+    AND ml.moderation_status IN ('not_required', 'approved')
     ) LIMIT 1`,
   project: `SELECT p.client_user_id AS owner_id FROM freelance_projects p
     WHERE p.id = ? AND p.status = 'published' AND EXISTS (
       SELECT 1 FROM marketplace_listings ml WHERE ml.id = p.id AND ml.listing_type = 'freelance_project'
-        AND ml.status = 'published' AND ml.is_public = TRUE AND ml.visibility = 'public'
+    AND ml.status = 'published' AND ml.is_public = TRUE AND ml.visibility = 'public'
+    AND ml.moderation_status IN ('not_required', 'approved')
     ) LIMIT 1`,
   freelance_project: `SELECT p.client_user_id AS owner_id FROM freelance_projects p
     WHERE p.id = ? AND p.status = 'published' AND EXISTS (
       SELECT 1 FROM marketplace_listings ml WHERE ml.id = p.id AND ml.listing_type = 'freelance_project'
-        AND ml.status = 'published' AND ml.is_public = TRUE AND ml.visibility = 'public'
+    AND ml.status = 'published' AND ml.is_public = TRUE AND ml.visibility = 'public'
+    AND ml.moderation_status IN ('not_required', 'approved')
     ) LIMIT 1`,
   professional_profile: `SELECT owner_user_id AS owner_id FROM marketplace_listings
-    WHERE id = ? AND listing_type = 'professional_profile' AND status = 'published'
-      AND is_public = TRUE AND visibility = 'public' LIMIT 1`,
+    WHERE (id = ? OR owner_user_id = ?) AND listing_type = 'professional_profile' AND status = 'published'
+      AND is_public = TRUE AND visibility = 'public'
+      AND moderation_status IN ('not_required', 'approved') LIMIT 1`,
   professional: `SELECT pp.user_id AS owner_id FROM professional_profiles pp
     JOIN marketplace_listings ml ON ml.id = pp.listing_id
-    WHERE pp.user_id = ? AND ml.listing_type = 'professional_profile'
-      AND ml.status = 'published' AND ml.is_public = TRUE AND ml.visibility = 'public' LIMIT 1`,
+    WHERE (pp.user_id = ? OR pp.listing_id = ?) AND ml.listing_type = 'professional_profile'
+      AND ml.status = 'published' AND ml.is_public = TRUE AND ml.visibility = 'public'
+      AND ml.moderation_status IN ('not_required', 'approved') LIMIT 1`,
   business_profile: `SELECT owner_user_id AS owner_id FROM marketplace_listings
-    WHERE id = ? AND listing_type = 'business_profile' AND status = 'published'
-      AND is_public = TRUE AND visibility = 'public' LIMIT 1`,
+    WHERE (id = ? OR owner_user_id = ?) AND listing_type = 'business_profile' AND status = 'published'
+      AND is_public = TRUE AND visibility = 'public'
+      AND moderation_status IN ('not_required', 'approved') LIMIT 1`,
   business: `SELECT bp.user_id AS owner_id FROM business_profiles bp
     JOIN marketplace_listings ml ON ml.id = bp.listing_id
-    WHERE bp.user_id = ? AND ml.listing_type = 'business_profile'
-      AND ml.status = 'published' AND ml.is_public = TRUE AND ml.visibility = 'public' LIMIT 1`,
+    WHERE (bp.user_id = ? OR bp.listing_id = ?) AND ml.listing_type = 'business_profile'
+      AND ml.status = 'published' AND ml.is_public = TRUE AND ml.visibility = 'public'
+      AND ml.moderation_status IN ('not_required', 'approved') LIMIT 1`,
 };
 
 function sendError(res, status, code, message) {
@@ -76,6 +87,16 @@ function text(value, field, max = 5000) {
     return `${field} is required and must be at most ${max} characters.`;
   }
   return null;
+}
+
+function pagination(query) {
+  const requestedPage = Number.parseInt(query.page, 10);
+  const requestedLimit = Number.parseInt(query.limit, 10);
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const limit = Number.isSafeInteger(requestedLimit)
+    ? Math.max(1, Math.min(requestedLimit, 50))
+    : 20;
+  return { page, limit, offset: (page - 1) * limit };
 }
 
 async function hasRole(pool, userId, roles) {
@@ -109,7 +130,10 @@ async function validCategory(pool, categoryId, subcategoryId, listingType) {
 async function publicListingOwner(pool, type, id) {
   const query = PUBLIC_LISTING_OWNERS[type];
   if (!query) return null;
-  const [rows] = await pool.query(query, [id]);
+  const params = ['professional', 'professional_profile', 'business', 'business_profile'].includes(type)
+    ? [id, id]
+    : [id];
+  const [rows] = await pool.query(query, params);
   return rows[0]?.owner_id || null;
 }
 
@@ -694,12 +718,54 @@ export function registerMarketplaceManagementRoutes(router, { pool, authenticate
 
   router.get('/marketplace/favorites', authenticate, async (req, res, next) => {
     try {
+      const { page, limit, offset } = pagination(req.query);
       const [rows] = await pool.query(
-        `SELECT listing_type AS type, listing_id AS id, created_at AS createdAt
-           FROM favorites WHERE user_id = ? ORDER BY created_at DESC LIMIT 100`,
+        `SELECT CASE f.listing_type
+                  WHEN 'professional_profile' THEN 'professional'
+                  WHEN 'business_profile' THEN 'business'
+                  WHEN 'freelance_project' THEN 'project'
+                  ELSE f.listing_type
+                END AS type,
+                f.listing_id AS id, ml.id AS listingId, ml.title,
+                ml.status AS listingStatus, f.created_at AS createdAt,
+                CASE WHEN ml.id IS NOT NULL AND ml.status = 'published'
+                       AND ml.is_public = TRUE AND ml.visibility = 'public'
+                       AND ml.moderation_status IN ('not_required', 'approved')
+                     THEN TRUE ELSE FALSE END AS isAvailable
+           FROM favorites f
+           LEFT JOIN marketplace_listings ml
+             ON ml.listing_type = CASE f.listing_type
+               WHEN 'professional' THEN 'professional_profile'
+               WHEN 'business' THEN 'business_profile'
+               WHEN 'project' THEN 'freelance_project'
+               WHEN 'professional_profile' THEN 'professional_profile'
+               WHEN 'business_profile' THEN 'business_profile'
+               WHEN 'freelance_project' THEN 'freelance_project'
+               ELSE f.listing_type
+             END
+             AND (
+               ml.id = f.listing_id OR ml.entity_id = f.listing_id OR
+               (f.listing_type IN ('professional', 'professional_profile', 'business', 'business_profile')
+                 AND ml.owner_user_id = f.listing_id)
+             )
+          WHERE f.user_id = ?
+          ORDER BY f.created_at DESC
+          LIMIT ? OFFSET ?`,
+        [req.auth.userId, limit, offset]
+      );
+      const [countRows] = await pool.query(
+        'SELECT COUNT(*) AS total FROM favorites WHERE user_id = ?',
         [req.auth.userId]
       );
-      return res.json({ favorites: rows });
+      const total = Number(countRows[0]?.total || 0);
+      return res.json({
+        favorites: rows.map((row) => ({
+          ...row,
+          isAvailable: Boolean(row.isAvailable),
+          title: row.title || 'Saved item',
+        })),
+        pagination: { page, limit, total, hasMore: offset + rows.length < total },
+      });
     } catch (error) {
       return next(error);
     }
@@ -744,14 +810,61 @@ export function registerMarketplaceManagementRoutes(router, { pool, authenticate
   router.get('/marketplace/enquiries', authenticate, async (req, res, next) => {
     try {
       const sent = req.query.view === 'sent';
+      if (req.query.view && !['sent', 'received'].includes(String(req.query.view))) {
+        return sendError(res, 400, 'invalid_view', 'Select sent or received enquiries.');
+      }
       const field = sent ? 'sender_user_id' : 'owner_user_id';
+      const { page, limit, offset } = pagination(req.query);
       const [rows] = await pool.query(
-        `SELECT id, sender_user_id AS senderUserId, listing_type AS listingType,
-                listing_id AS listingId, owner_user_id AS ownerUserId, message, status, created_at AS createdAt
-           FROM enquiries WHERE ${field} = ? ORDER BY created_at DESC LIMIT 100`,
+        `SELECT e.id,
+                CASE e.listing_type
+                  WHEN 'professional_profile' THEN 'professional'
+                  WHEN 'business_profile' THEN 'business'
+                  WHEN 'freelance_project' THEN 'project'
+                  ELSE e.listing_type
+                END AS listingType,
+                e.listing_id AS listingId, e.message,
+                e.contact_preference AS contactPreference, e.status,
+                e.created_at AS createdAt, e.updated_at AS updatedAt,
+                ml.title AS listingTitle,
+                CASE WHEN ml.id IS NOT NULL AND ml.status = 'published'
+                       AND ml.is_public = TRUE AND ml.visibility = 'public'
+                       AND ml.moderation_status IN ('not_required', 'approved')
+                     THEN TRUE ELSE FALSE END AS listingAvailable
+           FROM enquiries e
+           LEFT JOIN marketplace_listings ml
+             ON ml.listing_type = CASE e.listing_type
+               WHEN 'professional' THEN 'professional_profile'
+               WHEN 'business' THEN 'business_profile'
+               WHEN 'project' THEN 'freelance_project'
+               WHEN 'professional_profile' THEN 'professional_profile'
+               WHEN 'business_profile' THEN 'business_profile'
+               WHEN 'freelance_project' THEN 'freelance_project'
+               ELSE e.listing_type
+             END
+             AND (
+               ml.id = e.listing_id OR ml.entity_id = e.listing_id OR
+               (e.listing_type IN ('professional', 'professional_profile', 'business', 'business_profile')
+                 AND ml.owner_user_id = e.listing_id)
+             )
+          WHERE e.${field} = ?
+          ORDER BY e.created_at DESC
+          LIMIT ? OFFSET ?`,
+        [req.auth.userId, limit, offset]
+      );
+      const [countRows] = await pool.query(
+        `SELECT COUNT(*) AS total FROM enquiries WHERE ${field} = ?`,
         [req.auth.userId]
       );
-      return res.json({ enquiries: rows });
+      const total = Number(countRows[0]?.total || 0);
+      return res.json({
+        enquiries: rows.map((row) => ({
+          ...row,
+          listingAvailable: Boolean(row.listingAvailable),
+          listingTitle: row.listingTitle || 'Unavailable listing',
+        })),
+        pagination: { page, limit, total, hasMore: offset + rows.length < total },
+      });
     } catch (error) {
       return next(error);
     }
@@ -762,9 +875,12 @@ export function registerMarketplaceManagementRoutes(router, { pool, authenticate
       if (!(await hasRole(pool, req.auth.userId, ['customer'])).length) {
         return sendError(res, 403, 'forbidden_role', 'Only customer accounts can send enquiries.');
       }
-      const { type, id, message } = req.body || {};
+      const { type, id, message, contactPreference = 'in_app' } = req.body || {};
       if (!SECTION_TYPES.has(type) || typeof id !== 'string' || !id.trim()) {
         return sendError(res, 400, 'validation_error', 'A valid listing type and ID are required.');
+      }
+      if (!['in_app', 'email', 'phone'].includes(contactPreference)) {
+        return sendError(res, 400, 'validation_error', 'Choose in-app, email, or phone contact preference.');
       }
       const invalid = text(message, 'Enquiry message', 3000);
       if (invalid) return sendError(res, 400, 'validation_error', invalid);
@@ -772,13 +888,37 @@ export function registerMarketplaceManagementRoutes(router, { pool, authenticate
       if (!ownerId) return sendError(res, 404, 'listing_not_found', 'Published listing was not found.');
       if (ownerId === req.auth.userId) return sendError(res, 400, 'invalid_enquiry', 'You cannot enquire about your own listing.');
       const enquiryId = randomUUID();
-      await pool.query(
-        `INSERT INTO enquiries (id, sender_user_id, listing_type, listing_id, owner_user_id, message)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [enquiryId, req.auth.userId, type, id, ownerId, message.trim()]
-      );
-      return res.status(201).json({ enquiry: { id: enquiryId, type, listingId: id, status: 'open' } });
+      await withTransaction(pool, async (connection) => {
+        const currentOwnerId = await publicListingOwner(connection, type, id);
+        if (currentOwnerId !== ownerId) {
+          const error = new Error('Published listing was not found.');
+          error.code = 'listing_not_found';
+          error.status = 404;
+          throw error;
+        }
+        await connection.query(
+          `INSERT INTO enquiries (
+             id, sender_user_id, listing_type, listing_id, owner_user_id, message, contact_preference
+           ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [enquiryId, req.auth.userId, type, id, ownerId, message.trim(), contactPreference]
+        );
+        await enqueueUserNotification(connection, {
+          userId: ownerId,
+          category: 'enquiries',
+          eventType: 'enquiry.received',
+          title: 'New enquiry',
+          body: 'A customer sent an enquiry about your listing.',
+          targetType: 'enquiry',
+          targetId: enquiryId,
+          targetUrl: '/marketplace-enquiries?view=received',
+          dedupeKey: `enquiry-created:${enquiryId}`,
+        });
+      });
+      return res.status(201).json({
+        enquiry: { id: enquiryId, type, listingId: id, status: 'open', contactPreference },
+      });
     } catch (error) {
+      if (error.status) return sendError(res, error.status, error.code, error.message);
       return next(error);
     }
   });
@@ -789,14 +929,53 @@ export function registerMarketplaceManagementRoutes(router, { pool, authenticate
       if (!['open', 'replied', 'closed'].includes(status)) {
         return sendError(res, 400, 'invalid_status', 'Select open, replied, or closed.');
       }
-      const [result] = await pool.query(
-        `UPDATE enquiries SET status = ?, updated_at = CURRENT_TIMESTAMP
-          WHERE id = ? AND owner_user_id = ?`,
-        [status, req.params.id, req.auth.userId]
-      );
-      if (!result.affectedRows) return sendError(res, 404, 'enquiry_not_found', 'Enquiry was not found.');
+      const allowedTransitions = {
+        open: new Set(['open', 'replied', 'closed']),
+        replied: new Set(['replied', 'open', 'closed']),
+        closed: new Set(['closed']),
+      };
+      await withTransaction(pool, async (connection) => {
+        const [rows] = await connection.query(
+          `SELECT sender_user_id, status FROM enquiries
+            WHERE id = ? AND owner_user_id = ? LIMIT 1 FOR UPDATE`,
+          [req.params.id, req.auth.userId]
+        );
+        if (!rows.length) {
+          const error = new Error('Enquiry was not found.');
+          error.code = 'enquiry_not_found';
+          error.status = 404;
+          throw error;
+        }
+        const currentStatus = rows[0].status;
+        if (!allowedTransitions[currentStatus]?.has(status)) {
+          const error = new Error('A closed enquiry cannot be reopened.');
+          error.code = 'invalid_enquiry_transition';
+          error.status = 409;
+          throw error;
+        }
+        if (status === currentStatus) return;
+        await connection.query(
+          `UPDATE enquiries SET status = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND owner_user_id = ?`,
+          [status, req.params.id, req.auth.userId]
+        );
+        await enqueueUserNotification(connection, {
+          userId: rows[0].sender_user_id,
+          category: 'enquiries',
+          eventType: status === 'replied' ? 'enquiry.replied' : 'enquiry.status_changed',
+          title: status === 'replied' ? 'Enquiry update' : 'Enquiry closed',
+          body: status === 'replied'
+            ? 'The listing owner updated your enquiry.'
+            : 'The listing owner closed your enquiry.',
+          targetType: 'enquiry',
+          targetId: req.params.id,
+          targetUrl: '/marketplace-enquiries?view=sent',
+          dedupeKey: `enquiry-status:${req.params.id}:${randomUUID()}`,
+        });
+      });
       return res.json({ updated: true, id: req.params.id, status });
     } catch (error) {
+      if (error.status) return sendError(res, error.status, error.code, error.message);
       return next(error);
     }
   });

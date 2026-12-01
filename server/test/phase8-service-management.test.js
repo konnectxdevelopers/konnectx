@@ -128,6 +128,8 @@ function createPhase8MockPool() {
   async function query(sql, params = []) {
     const s = sql.replace(/\s+/g, ' ').trim();
 
+    if (s.startsWith('INSERT INTO notifications')) return [{ affectedRows: 1 }];
+    if (s.startsWith('SELECT email_enabled, push_enabled')) return [[]];
     if (s.startsWith('SELECT 1')) return [[{ result: 1 }]];
     if (s.startsWith('SELECT * FROM service_category_rules WHERE category_id = ?')) {
       const rule = categoryRules.get(params[0]);

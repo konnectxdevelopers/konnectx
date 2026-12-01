@@ -23,6 +23,7 @@ import {
   LoadingState,
   useToast,
 } from '../../components/ui';
+import ContactPreferencePicker from '../../components/ui/ContactPreferencePicker';
 import {
   getFavoritesRequest,
   getServiceDetailRequest,
@@ -74,6 +75,7 @@ export default function ServiceDetailScreen() {
   const [saved, setSaved] = useState(false);
   const [enquiryOpen, setEnquiryOpen] = useState(false);
   const [enquiryMessage, setEnquiryMessage] = useState('');
+  const [contactPreference, setContactPreference] = useState('in_app');
   const [sending, setSending] = useState(false);
   const loading = Boolean(serviceId && loadedServiceId !== serviceId);
 
@@ -109,7 +111,9 @@ export default function ServiceDetailScreen() {
           setSaved((res.favorites || []).some((fav) => fav.type === 'service' && fav.id === serviceId));
         }
       })
-      .catch(() => {});
+      .catch((requestError) => {
+        if (active) setError(requestError);
+      });
     return () => { active = false; };
   }, [serviceId, session]);
 
@@ -186,7 +190,13 @@ export default function ServiceDetailScreen() {
     if (!enquiryMessage.trim()) return;
     setSending(true);
     try {
-      await sendEnquiryRequest(session, 'service', service.id, enquiryMessage.trim());
+      await sendEnquiryRequest(
+        session,
+        'service',
+        service.id,
+        enquiryMessage.trim(),
+        contactPreference
+      );
       setEnquiryOpen(false);
       setEnquiryMessage('');
       toast?.show?.('Enquiry sent to provider.', { variant: 'success' });
@@ -426,11 +436,20 @@ export default function ServiceDetailScreen() {
             />
           </View>
         ) : null}
+        {service.isBookable ? (
+          <AppButton
+            icon="calendar-check-outline"
+            onPress={() => router.push(`/book-service/${service.id}`)}
+            title="Request appointment"
+          />
+        ) : null}
 
         <View style={styles.notice}>
           <AppIcon name="information-outline" size={18} color={colors.info} />
           <AppText variant="caption" color={colors.textSecondary} style={styles.flex}>
-            Direct booking scheduling will be enabled in the next phase. You can save or enquire with this provider now.
+            {service.isBookable
+              ? 'Your request needs provider confirmation. Payment is handled separately and is not collected here.'
+              : 'Direct booking is not enabled for this service. You can still save it or enquire with the provider.'}
           </AppText>
         </View>
       </ScrollView>
@@ -454,6 +473,7 @@ export default function ServiceDetailScreen() {
           placeholder="Share your requirements, preferred date, or questions."
           value={enquiryMessage}
         />
+        <ContactPreferencePicker onChange={setContactPreference} value={contactPreference} />
       </AppModal>
     </SafeAreaView>
   );

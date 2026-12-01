@@ -40,3 +40,26 @@ export function createEmailSender({ user, appPassword }) {
     });
   };
 }
+
+export function createNotificationEmailSender({ user, appPassword }) {
+  const transporter = nodemailer.createTransport({
+    host: 'smtp.gmail.com',
+    port: 465,
+    secure: true,
+    auth: {
+      user,
+      pass: appPassword,
+    },
+  });
+
+  return async function sendNotificationEmail({ to, title, body }) {
+    const safeTitle = String(title || 'KonnectX update').slice(0, 180);
+    const safeBody = String(body || 'You have an update in KonnectX.').slice(0, 500);
+    await transporter.sendMail({
+      from: { name: 'KonnectX', address: user },
+      to,
+      subject: safeTitle,
+      text: `${safeBody}\n\nSign in to KonnectX to view this update.`,
+    });
+  };
+}

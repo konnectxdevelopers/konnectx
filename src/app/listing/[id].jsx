@@ -13,10 +13,13 @@ import {
   LoadingState,
   useToast,
 } from '../../components/ui';
+import ContactPreferencePicker from '../../components/ui/ContactPreferencePicker';
 import ListingPreviewContent from '../../features/marketplace/ListingPreviewContent';
 import {
+  getFavoritesRequest,
   getPublicListingDetailRequest,
   getSavedListingPreviewRequest,
+  removeFavoriteRequest,
   saveFavoriteRequest,
   sendEnquiryRequest,
 } from '../../services/marketplace/marketplaceService';
@@ -30,10 +33,12 @@ export default function UnifiedListingDetailScreen() {
   const toast = useToast();
 
   const [listing, setListing] = useState(null);
+  const [savedFavorite, setSavedFavorite] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [enquiryOpen, setEnquiryOpen] = useState(false);
   const [enquiryMessage, setEnquiryMessage] = useState('');
+  const [contactPreference, setContactPreference] = useState('in_app');
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
@@ -66,10 +71,44 @@ export default function UnifiedListingDetailScreen() {
     return () => { active = false; };
   }, [isPreview, listingId, session]);
 
+  useEffect(() => {
+    if (!session?.token || !listing) return undefined;
+    let active = true;
+    const savedType = {
+      professional_profile: 'professional',
+      business_profile: 'business',
+      freelance_project: 'project',
+    }[listing.listingType] || listing.listingType;
+    getFavoritesRequest(session, { limit: 50 })
+      .then((response) => {
+        if (active) {
+          const saved = (response.favorites || []).find(
+            (item) => item.type === savedType &&
+              (item.id === listing.id || item.listingId === listing.id)
+          );
+          setSavedFavorite(saved || null);
+        }
+      })
+      .catch((requestError) => {
+        if (active) {
+          setError(requestError?.message || 'Could not load saved state.');
+        }
+      });
+    return () => { active = false; };
+  }, [listing, session]);
+
+  const isSaved = Boolean(savedFavorite);
   const handleSaveFavorite = async () => {
     try {
-      await saveFavoriteRequest(session, listing.listingType, listing.id);
-      toast?.show?.('Saved to favorites.', { variant: 'success' });
+      if (isSaved) {
+        await removeFavoriteRequest(session, savedFavorite.type, savedFavorite.id);
+        setSavedFavorite(null);
+        toast?.show?.('Removed from saved items.', { variant: 'success' });
+      } else {
+        const saved = await saveFavoriteRequest(session, listing.listingType, listing.id);
+        setSavedFavorite({ type: saved.type, id: saved.id, listingId: listing.id });
+        toast?.show?.('Saved to favorites.', { variant: 'success' });
+      }
     } catch (err) {
       setError(err?.message || 'Could not save listing.');
     }
@@ -79,7 +118,13 @@ export default function UnifiedListingDetailScreen() {
     if (!enquiryMessage.trim()) return;
     setSending(true);
     try {
-      await sendEnquiryRequest(session, listing.listingType, listing.id, enquiryMessage.trim());
+      await sendEnquiryRequest(
+        session,
+        listing.listingType,
+        listing.id,
+        enquiryMessage.trim(),
+        contactPreference
+      );
       setEnquiryOpen(false);
       setEnquiryMessage('');
       toast?.show?.('Enquiry sent.', { variant: 'success' });
@@ -117,7 +162,12 @@ export default function UnifiedListingDetailScreen() {
         <ListingPreviewContent isPreview={isPreview} listing={listing} />
         {!isPreview && session?.token && listing ? (
           <View style={styles.actions}>
-            <AppButton onPress={handleSaveFavorite} style={styles.flex} title="Save" variant="outline" />
+            <AppButton
+              onPress={handleSaveFavorite}
+              style={styles.flex}
+              title={isSaved ? 'Saved' : 'Save'}
+              variant={isSaved ? 'secondary' : 'outline'}
+            />
             <AppButton onPress={() => setEnquiryOpen(true)} style={styles.flex} title="Enquire" variant="cta" />
           </View>
         ) : null}
@@ -142,6 +192,7 @@ export default function UnifiedListingDetailScreen() {
           placeholder="Tell the listing owner what you need."
           value={enquiryMessage}
         />
+        <ContactPreferencePicker onChange={setContactPreference} value={contactPreference} />
       </AppModal>
     </SafeAreaView>
   );

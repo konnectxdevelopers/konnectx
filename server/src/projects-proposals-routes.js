@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { enqueueUserNotification } from './communication-service.js';
 import {
   getModerationPolicy,
   isRecord,
@@ -1263,6 +1264,17 @@ export function registerProjectsProposalsRoutes(router, { pool, config, authenti
            ) VALUES (?, ?, NULL, 'submitted', ?, ?, ?)`,
           [randomUUID(), proposalId, req.auth.userId, proposerCheck.proposerRole, 'Proposal submitted']
         );
+        await enqueueUserNotification(connection, {
+          userId: lockedProject.client_user_id,
+          category: 'proposals',
+          eventType: 'proposal.received',
+          title: 'New project proposal',
+          body: 'A freelancer submitted a proposal for your project.',
+          targetType: 'proposal',
+          targetId: proposalId,
+          targetUrl: '/project-proposals',
+          dedupeKey: `proposal-created:${proposalId}`,
+        });
       });
 
       return res.status(201).json({
@@ -1498,12 +1510,13 @@ export function registerProjectsProposalsRoutes(router, { pool, config, authenti
           [nextStatus, internalNotes.value, existing.id]
         );
         if (nextStatus !== existing.status) {
+          const historyId = randomUUID();
           await connection.query(
             `INSERT INTO proposal_status_history (
                id, proposal_id, from_status, to_status, changed_by_user_id, changed_by_role, note
              ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
             [
-              randomUUID(),
+              historyId,
               existing.id,
               existing.status,
               nextStatus,
@@ -1512,6 +1525,19 @@ export function registerProjectsProposalsRoutes(router, { pool, config, authenti
               typeof body.note === 'string' ? body.note.trim().slice(0, 240) : null,
             ]
           );
+          await enqueueUserNotification(connection, {
+            userId: existing.proposer_user_id,
+            category: 'proposals',
+            eventType: nextStatus === 'shortlisted' ? 'proposal.shortlisted' : `proposal.${nextStatus}`,
+            title: nextStatus === 'shortlisted' ? 'Your proposal was shortlisted' : 'Proposal update',
+            body: nextStatus === 'shortlisted'
+              ? 'Your project proposal was shortlisted.'
+              : `Your proposal status is now ${nextStatus}.`,
+            targetType: 'proposal',
+            targetId: existing.id,
+            targetUrl: `/project/${encodeURIComponent(existing.project_id)}`,
+            dedupeKey: `proposal-status:${historyId}`,
+          });
         }
       });
 

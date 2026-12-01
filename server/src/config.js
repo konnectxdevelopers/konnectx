@@ -44,6 +44,12 @@ export function getConfig() {
       user: gmailUser,
       appPassword: gmailAppPassword,
     },
+    notifications: {
+      expoProjectId: process.env.EXPO_PROJECT_ID || '',
+      expoAccessToken: process.env.EXPO_PUSH_ACCESS_TOKEN || '',
+      pushEnabled: Boolean(process.env.EXPO_PROJECT_ID && process.env.EXPO_PUSH_ACCESS_TOKEN),
+      tokenEncryptionKey: process.env.DEVICE_TOKEN_ENCRYPTION_KEY || required('JWT_SECRET', 32),
+    },
     b2: {
       endpoint: process.env.B2_ENDPOINT || '',
       region: process.env.B2_REGION || '',

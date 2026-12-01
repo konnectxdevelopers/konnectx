@@ -15,6 +15,8 @@ import {
   LoadingState,
   SearchBar,
 } from '../../components/ui';
+import ContactPreferencePicker from '../../components/ui/ContactPreferencePicker';
+import MessageInteractionButton from '../../components/MessageInteractionButton';
 import {
   getCategoriesRequest,
   getFavoritesRequest,
@@ -64,6 +66,29 @@ const discoverySections = [
   { key: 'projects', label: 'Projects', icon: 'rocket-launch-outline' },
   { key: 'businesses', label: 'Shops', icon: 'storefront-outline' },
 ];
+
+const favoriteLabels = {
+  service: 'Services',
+  product: 'Products',
+  professional: 'Professionals',
+  professional_profile: 'Professionals',
+  job: 'Jobs',
+  project: 'Projects',
+  freelance_project: 'Projects',
+  business: 'Businesses',
+  business_profile: 'Businesses',
+};
+
+function openFavorite(item) {
+  const id = item.listingId || item.id;
+  if (item.type === 'service') return router.push(`/service/${id}`);
+  if (item.type === 'product') return router.push(`/product/${id}`);
+  if (item.type === 'job') return router.push(`/job/${id}`);
+  if (item.type === 'project' || item.type === 'freelance_project') {
+    return router.push(`/project/${id}`);
+  }
+  return router.push(`/listing/${id}`);
+}
 
 function formatJobSalary(job) {
   if (!job || job.salaryUndisclosed || (job.salaryMin == null && job.salaryMax == null)) {
@@ -216,18 +241,24 @@ export default function CustomerDashboardScreen({
   });
   const { session } = useAuth();
   const [favorites, setFavorites] = useState([]);
+  const [favoritePagination, setFavoritePagination] = useState(null);
+  const [favoritesLoadingMore, setFavoritesLoadingMore] = useState(false);
   const [favoriteError, setFavoriteError] = useState(null);
   const [enquiryTarget, setEnquiryTarget] = useState(null);
   const [enquiryMessage, setEnquiryMessage] = useState('');
+  const [contactPreference, setContactPreference] = useState('in_app');
   const [enquirySaving, setEnquirySaving] = useState(false);
   const [enquiryError, setEnquiryError] = useState(null);
 
   useEffect(() => {
     if (!session?.token) return;
     let active = true;
-    getFavoritesRequest(session)
+    getFavoritesRequest(session, { page: 1, limit: 50 })
       .then((response) => {
-        if (active) setFavorites(response.favorites || []);
+        if (active) {
+          setFavorites(response.favorites || []);
+          setFavoritePagination(response.pagination || null);
+        }
       })
       .catch((requestError) => {
         if (active) setFavoriteError(requestError?.message || 'Could not load saved listings.');
@@ -236,6 +267,24 @@ export default function CustomerDashboardScreen({
       active = false;
     };
   }, [refreshKey, session]);
+
+  const loadMoreFavorites = async () => {
+    if (!favoritePagination?.hasMore || favoritesLoadingMore) return;
+    setFavoritesLoadingMore(true);
+    setFavoriteError(null);
+    try {
+      const response = await getFavoritesRequest(session, {
+        page: favoritePagination.page + 1,
+        limit: favoritePagination.limit,
+      });
+      setFavorites((current) => [...current, ...(response.favorites || [])]);
+      setFavoritePagination(response.pagination || null);
+    } catch (requestError) {
+      setFavoriteError(requestError?.message || 'Could not load more saved items.');
+    } finally {
+      setFavoritesLoadingMore(false);
+    }
+  };
 
   const toggleFavorite = async (type, id) => {
     if (!session?.token) {
@@ -265,9 +314,16 @@ export default function CustomerDashboardScreen({
     setEnquirySaving(true);
     setEnquiryError(null);
     try {
-      await sendEnquiryRequest(session, enquiryTarget.type, enquiryTarget.id, enquiryMessage.trim());
+      await sendEnquiryRequest(
+        session,
+        enquiryTarget.type,
+        enquiryTarget.id,
+        enquiryMessage.trim(),
+        contactPreference
+      );
       setEnquiryTarget(null);
       setEnquiryMessage('');
+      setContactPreference('in_app');
     } catch (requestError) {
       setEnquiryError(requestError?.message || 'Could not send this enquiry.');
     } finally {
@@ -289,6 +345,7 @@ export default function CustomerDashboardScreen({
           onPress={() => {
             setEnquiryTarget({ type, id });
             setEnquiryError(null);
+            setContactPreference('in_app');
           }}
           size="sm"
           title="Enquire"
@@ -2061,12 +2118,15 @@ export default function CustomerDashboardScreen({
                     </View>
                     <Badge label={application.status} variant="info" />
                   </View>
-                  <AppButton
-                    onPress={() => router.push(`/job/${application.jobId}`)}
-                    size="sm"
-                    title="View Job"
-                    variant="outline"
-                  />
+                  <View style={styles.listingActions}>
+                    <AppButton
+                      onPress={() => router.push(`/job/${application.jobId}`)}
+                      size="sm"
+                      title="View Job"
+                      variant="outline"
+                    />
+                    <MessageInteractionButton contextType="application" contextId={application.id} />
+                  </View>
                 </View>
               ))}
             </DashboardSection>
@@ -2413,48 +2473,101 @@ export default function CustomerDashboardScreen({
 
   const renderBookings = () => (
     <View style={styles.stack}>
-      <DashboardSection subtitle="Active & past requests" title="Your Bookings">
+      <DashboardSection subtitle="Requested, upcoming, and past appointments" title="Your Bookings">
         <DashboardModuleCard
-          actionLabel="View enquiries"
+          actionLabel="View bookings"
           icon="calendar-check-outline"
-          onAction={() => router.push('/marketplace-enquiries?view=sent')}
-          subtitle="Service bookings are not enabled yet. You can review enquiries you sent."
-          title="Bookings not enabled"
+          onAction={() => router.push('/service-bookings?view=customer')}
+          subtitle="Track provider confirmation, appointment times, and changes to your service bookings."
+          title="Manage service bookings"
         />
       </DashboardSection>
+      <DashboardSection subtitle="Product purchases and order status" title="Shopping Orders">
+        <DashboardModuleCard
+          actionLabel="View orders"
+          icon="package-variant-closed"
+          onAction={() => router.push('/orders')}
+          subtitle="Review order items, seller updates, and payment status."
+          title="Your product orders"
+        />
+      </DashboardSection>
+      <AppButton
+        icon="cart-outline"
+        onPress={() => router.push('/cart')}
+        title="Open shopping cart"
+        variant="outline"
+      />
+      <AppButton
+        onPress={() => router.push('/marketplace-enquiries?view=sent')}
+        title="Review sent enquiries"
+        variant="outline"
+      />
     </View>
   );
 
-  const renderFavorites = () => (
-    <View style={styles.stack}>
-      <DashboardSection subtitle="Professionals & businesses you saved" title="Saved">
-        {favoriteError ? <InlineAlert message={favoriteError} variant="error" /> : null}
-        {favorites.map((item) => (
-          <View key={`${item.type}-${item.id}`} style={styles.savedRow}>
-            <View style={styles.savedCopy}>
-              <AppText variant="label" color={colors.text}>{item.type}</AppText>
-              <AppText variant="caption" color={colors.muted} numberOfLines={1}>{item.id}</AppText>
+  const renderFavorites = () => {
+    const groups = favorites.reduce((result, item) => {
+      const key = item.type;
+      if (!result[key]) result[key] = [];
+      result[key].push(item);
+      return result;
+    }, {});
+
+    return (
+      <View style={styles.stack}>
+        <DashboardSection subtitle="Items you saved across the marketplace" title="Saved">
+          {favoriteError ? <InlineAlert message={favoriteError} variant="error" /> : null}
+          {Object.entries(groups).map(([type, items]) => (
+            <View key={type} style={styles.favoriteGroup}>
+              <AppText variant="subtitle" color={colors.text}>
+                {favoriteLabels[type] || type}
+              </AppText>
+              {items.map((item) => (
+                <View key={`${item.type}-${item.id}`} style={styles.savedRow}>
+                  <AppPressable
+                    accessibilityRole="button"
+                    disabled={!item.isAvailable}
+                    onPress={() => openFavorite(item)}
+                    style={styles.savedCopy}
+                  >
+                    <AppText variant="label" color={colors.text} numberOfLines={1}>
+                      {item.title || 'Saved item'}
+                    </AppText>
+                    <AppText variant="caption" color={item.isAvailable ? colors.muted : colors.warning}>
+                      {item.isAvailable ? 'Available' : 'Currently unavailable'}
+                    </AppText>
+                  </AppPressable>
+                  <AppButton
+                    onPress={() => toggleFavorite(item.type, item.id)}
+                    size="sm"
+                    title="Remove"
+                    variant="outline"
+                  />
+                </View>
+              ))}
             </View>
+          ))}
+          {!favorites.length ? (
+            <DashboardModuleCard
+              actionLabel="Explore marketplace"
+              icon="heart-outline"
+              onAction={() => setActiveTab('explore')}
+              subtitle="Save services, products, professionals, jobs, projects, and businesses."
+              title="No saved items yet"
+            />
+          ) : null}
+          {favoritePagination?.hasMore ? (
             <AppButton
-              onPress={() => toggleFavorite(item.type, item.id)}
-              size="sm"
-              title="Remove"
+              loading={favoritesLoadingMore}
+              onPress={loadMoreFavorites}
+              title="Load more saved items"
               variant="outline"
             />
-          </View>
-        ))}
-        {!favorites.length ? (
-          <DashboardModuleCard
-            actionLabel="Discover Pros"
-            icon="heart-outline"
-            onAction={() => setActiveTab('explore')}
-            subtitle="Save published services, shops, professionals, jobs, or projects."
-            title="No saved listings yet"
-          />
-        ) : null}
-      </DashboardSection>
-    </View>
-  );
+          ) : null}
+        </DashboardSection>
+      </View>
+    );
+  };
 
   const renderProfile = () => (
     <View style={styles.stack}>
@@ -2533,6 +2646,7 @@ export default function CustomerDashboardScreen({
           placeholder="Tell the listing owner what you need."
           value={enquiryMessage}
         />
+        <ContactPreferencePicker onChange={setContactPreference} value={contactPreference} />
       </AppModal>
     </DashboardLayout>
   );
@@ -2596,6 +2710,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
+  },
+  favoriteGroup: {
+    gap: spacing.sm,
   },
   savedCopy: {
     flex: 1,
