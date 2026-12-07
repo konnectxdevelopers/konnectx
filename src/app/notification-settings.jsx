@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { isRunningInExpoGo } from 'expo';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import { Platform, ScrollView, StyleSheet, Switch, View } from 'react-native';
@@ -31,6 +32,7 @@ function projectId() {
 
 export default function NotificationSettingsScreen() {
   const { session } = useAuth();
+  const androidExpoGo = Platform.OS === 'android' && isRunningInExpoGo();
   const [preferences, setPreferences] = useState([]);
   const [channels, setChannels] = useState({ emailAvailable: false, pushAvailable: false });
   const [devices, setDevices] = useState([]);
@@ -99,6 +101,9 @@ export default function NotificationSettingsScreen() {
 
   const enablePushForUser = async () => {
     if (Platform.OS === 'web') throw new Error('Push notifications are available in the mobile app only.');
+    if (androidExpoGo) {
+      throw new Error('Remote push notifications on Android require a development build.');
+    }
     if (!channels.pushAvailable || !projectId()) {
       throw new Error('Push notifications need the app EAS project ID and server Expo push configuration.');
     }
@@ -141,7 +146,8 @@ export default function NotificationSettingsScreen() {
     }
   };
 
-  const pushSetupAvailable = channels.pushAvailable && Boolean(projectId()) && Platform.OS !== 'web';
+  const pushSetupAvailable = channels.pushAvailable && Boolean(projectId()) &&
+    Platform.OS !== 'web' && !androidExpoGo;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -159,7 +165,9 @@ export default function NotificationSettingsScreen() {
             <InlineAlert
               message={Platform.OS === 'web'
                 ? 'Push notifications are available in the native mobile app.'
-                : 'Push is not configured yet. Add the EAS project ID and Expo push server settings to enable it.'}
+                  : androidExpoGo
+                    ? 'Remote push notifications on Android require a development build. Expo Go does not support them.'
+                    : 'Push is not configured yet. Add the EAS project ID and Expo push server settings to enable it.'}
               variant="warning"
             />
           ) : null}
@@ -190,7 +198,9 @@ export default function NotificationSettingsScreen() {
                 <View style={styles.settingCopy}>
                   <AppText variant="label">Push</AppText>
                   <AppText color={colors.muted} variant="caption">
-                    {pushSetupAvailable ? 'Show important updates when you are away' : 'Not configured'}
+                    {pushSetupAvailable
+                      ? 'Show important updates when you are away'
+                      : androidExpoGo ? 'Requires a development build' : 'Not configured'}
                   </AppText>
                 </View>
                 <Switch

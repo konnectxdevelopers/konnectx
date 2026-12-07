@@ -11,6 +11,7 @@ import {
   AppModal,
   AppPressable,
   AppText,
+  DateField,
   EmptyState,
   ErrorState,
   LoadingState,
@@ -344,15 +345,25 @@ export default function MarketplaceSearchScreen() {
   };
 
   const renderFilterField = (label, key, keyboardType = 'default', placeholder = '') => (
-    <AppInput
-      key={`${key}-input`}
-      keyboardType={keyboardType}
-      label={label}
-      onChangeText={(value) => setDraftFilter(key, value)}
-      placeholder={placeholder || label}
-      style={styles.filterInput}
-      value={draftFilters[key]}
-    />
+    key === 'deadline' ? (
+      <DateField
+        key={`${key}-input`}
+        containerStyle={styles.filterInput}
+        label={label}
+        onChange={(value) => setDraftFilter(key, value)}
+        value={draftFilters[key]}
+      />
+    ) : (
+      <AppInput
+        key={`${key}-input`}
+        keyboardType={keyboardType}
+        label={label}
+        onChangeText={(value) => setDraftFilter(key, value)}
+        placeholder={placeholder || label}
+        style={styles.filterInput}
+        value={draftFilters[key]}
+      />
+    )
   );
 
   const renderFilterOptions = (label, key, options, valueForOption = null) => {
@@ -715,7 +726,7 @@ export default function MarketplaceSearchScreen() {
                   {renderFilterField('Min budget', 'minBudget', 'decimal-pad')}
                   {renderFilterField('Max budget', 'maxBudget', 'decimal-pad')}
                 </View>
-                {renderFilterField('Deadline by (YYYY-MM-DD)', 'deadline', 'default', 'YYYY-MM-DD')}
+                {renderFilterField('Deadline by', 'deadline')}
               </>
             ) : null}
             {activeType === 'business_profile' ? (

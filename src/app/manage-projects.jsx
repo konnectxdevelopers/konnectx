@@ -12,6 +12,7 @@ import {
   AppPressable,
   AppText,
   Badge,
+  DateField,
   EmptyState,
   ErrorState,
   InlineAlert,
@@ -30,6 +31,7 @@ import {
 } from '../services/marketplace/marketplaceService';
 import { uploadProjectAttachmentRequest } from '../services/profiles/roleProfileService';
 import { colors, radii, spacing } from '../theme/tokens';
+import { todayDateOnly } from '../utils/dateOnly';
 
 const STATUS_TABS = [
   { key: 'all', label: 'All' },
@@ -523,8 +525,20 @@ export default function ManageProjectsScreen() {
 
           <AppInput label="Location (optional)" onChangeText={(v) => setForm((p) => ({ ...p, location: v }))} value={form.location} />
           <View style={styles.rowBtns}>
-            <AppInput containerStyle={styles.flexBtn} label="Project Deadline" onChangeText={(v) => setForm((p) => ({ ...p, deadline: v }))} placeholder="YYYY-MM-DD" value={form.deadline} />
-            <AppInput containerStyle={styles.flexBtn} label="Proposal Deadline" onChangeText={(v) => setForm((p) => ({ ...p, proposalDeadline: v }))} placeholder="YYYY-MM-DD" value={form.proposalDeadline} />
+            <DateField
+              containerStyle={styles.flexBtn}
+              label="Project Deadline"
+              minimumDate={todayDateOnly()}
+              onChange={(v) => setForm((p) => ({ ...p, deadline: v }))}
+              value={form.deadline}
+            />
+            <DateField
+              containerStyle={styles.flexBtn}
+              label="Proposal Deadline"
+              minimumDate={todayDateOnly()}
+              onChange={(v) => setForm((p) => ({ ...p, proposalDeadline: v }))}
+              value={form.proposalDeadline}
+            />
           </View>
           <AppInput label="Required Skills (comma separated)" onChangeText={(v) => setForm((p) => ({ ...p, requiredSkills: v }))} value={form.requiredSkills} />
           <AppInput label="Experience expectations" onChangeText={(v) => setForm((p) => ({ ...p, experienceLevel: v }))} value={form.experienceLevel} />

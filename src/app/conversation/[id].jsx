@@ -4,6 +4,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../auth/AuthProvider';
+import useBackNavigation from '../../hooks/useBackNavigation';
 import {
   AppButton,
   AppHeader,
@@ -45,6 +46,7 @@ export default function ConversationScreen() {
   const params = useLocalSearchParams();
   const conversationId = Array.isArray(params.id) ? params.id[0] : params.id;
   const { session } = useAuth();
+  const goBack = useBackNavigation('/messages');
   const { showToast } = useToast();
   const scrollRef = useRef(null);
   const lastMessageId = useRef(null);
@@ -203,7 +205,7 @@ export default function ConversationScreen() {
     setSending(true);
     setError(null);
     try {
-      await sendMessageRequest(
+      const response = await sendMessageRequest(
         session,
         conversationId,
         {
@@ -212,20 +214,31 @@ export default function ConversationScreen() {
         },
         createRequestKey()
       );
+      if (!response?.message?.id) {
+        throw new Error('The server did not confirm that your message was sent.');
+      }
       setBody('');
       setAttachments([]);
-      await loadMessages(false);
     } catch (requestError) {
       setError(requestError?.message || 'Message was not sent. Retry when you are connected.');
+      return;
     } finally {
       setSending(false);
+    }
+
+    try {
+      await loadMessages(false);
+    } catch (refreshError) {
+      setError(
+        `Your message was sent, but the conversation could not refresh: ${refreshError?.message || 'Please try again.'}`
+      );
     }
   };
 
   if (loading) {
     return (
       <SafeAreaView style={styles.safeArea}>
-        <AppHeader onBack={() => router.back()} showBack title="Conversation" />
+        <AppHeader onBack={goBack} showBack title="Conversation" />
         <LoadingState message="Loading conversation..." />
       </SafeAreaView>
     );
@@ -234,7 +247,7 @@ export default function ConversationScreen() {
   if (error && !conversation) {
     return (
       <SafeAreaView style={styles.safeArea}>
-        <AppHeader onBack={() => router.back()} showBack title="Conversation" />
+        <AppHeader onBack={goBack} showBack title="Conversation" />
         <ErrorState message={error} onRetry={() => loadMessages(true)} />
       </SafeAreaView>
     );
@@ -243,7 +256,7 @@ export default function ConversationScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <AppHeader
-        onBack={() => router.back()}
+        onBack={goBack}
         rightAction={{ icon: 'bell-outline', onPress: () => router.push('/notifications'), accessibilityLabel: 'Notifications' }}
         showBack
         subtitle={conversation?.contextTitle || 'Private conversation'}
@@ -301,6 +314,7 @@ export default function ConversationScreen() {
         ))}
         <AppInput
           label="Message"
+          maxLength={4000}
           multiline
           onChangeText={setBody}
           placeholder="Write a message..."

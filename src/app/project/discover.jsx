@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   AppButton,
+  DateField,
   AppHeader,
   AppInput,
   AppPressable,
@@ -225,10 +226,9 @@ export default function ProjectDiscoveryScreen() {
               value={filters.maxBudget}
             />
           </View>
-          <AppInput
+          <DateField
             label="Project deadline by"
-            onChangeText={(value) => setFilters((current) => ({ ...current, deadline: value }))}
-            placeholder="YYYY-MM-DD"
+            onChange={(value) => setFilters((current) => ({ ...current, deadline: value }))}
             value={filters.deadline}
           />
           <AppInput

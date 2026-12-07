@@ -8,6 +8,7 @@ export { default as AppPressable } from './AppPressable';
 export { default as AppSection } from './AppSection';
 export { default as AppTabBar, TAB_BAR_SPACE } from './AppTabBar';
 export { default as AppText } from './AppText';
+export { default as DateField } from './DateField';
 export { default as Avatar } from './Avatar';
 export { default as Badge } from './Badge';
 export { default as BottomSheet } from './BottomSheet';

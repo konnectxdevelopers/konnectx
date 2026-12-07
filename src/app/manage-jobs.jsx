@@ -11,6 +11,7 @@ import {
   AppPressable,
   AppText,
   Badge,
+  DateField,
   EmptyState,
   ErrorState,
   InlineAlert,
@@ -27,6 +28,7 @@ import {
   updateJobRequest,
 } from '../services/marketplace/marketplaceService';
 import { colors, radii, spacing } from '../theme/tokens';
+import { todayDateOnly } from '../utils/dateOnly';
 
 const STATUS_TABS = [
   { key: 'all', label: 'All' },
@@ -547,7 +549,13 @@ export default function ManageJobsScreen() {
 
           <View style={styles.rowBtns}>
             <AppInput containerStyle={styles.flexBtn} keyboardType="number-pad" label="Openings" onChangeText={(v) => setForm((p) => ({ ...p, openings: v }))} value={form.openings} />
-            <AppInput containerStyle={styles.flexBtn} label="Deadline (YYYY-MM-DD)" onChangeText={(v) => setForm((p) => ({ ...p, deadline: v }))} placeholder="2026-12-31" value={form.deadline} />
+            <DateField
+              containerStyle={styles.flexBtn}
+              label="Application deadline"
+              minimumDate={todayDateOnly()}
+              onChange={(v) => setForm((p) => ({ ...p, deadline: v }))}
+              value={form.deadline}
+            />
           </View>
           <AppInput label="Required Skills (comma separated)" onChangeText={(v) => setForm((p) => ({ ...p, skills: v }))} value={form.skills} />
           <AppText variant="label" color={colors.text}>Application Method</AppText>

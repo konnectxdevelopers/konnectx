@@ -6,11 +6,11 @@ import { useAuth } from '../auth/AuthProvider';
 import {
   AppButton,
   AppHeader,
-  AppInput,
   AppModal,
   AppPressable,
   AppText,
   Badge,
+  DateField,
   EmptyState,
   ErrorState,
   InlineAlert,
@@ -28,13 +28,10 @@ import {
   updateServiceBookingRequest,
 } from '../services/marketplace/marketplaceService';
 import { colors, radii, spacing } from '../theme/tokens';
+import { todayDateOnly } from '../utils/dateOnly';
 
 function localDate(timeZone = 'UTC') {
-  try {
-    return new Date().toLocaleDateString('en-CA', { timeZone });
-  } catch {
-    return new Date().toISOString().slice(0, 10);
-  }
+  return todayDateOnly(timeZone);
 }
 
 function localDateTime(value, timeZone = 'UTC') {
@@ -323,8 +320,8 @@ export default function ServiceBookingsScreen() {
           <View style={styles.filters}>
             <AppText variant="subtitle" color={colors.text}>Filter appointment dates</AppText>
             <View style={styles.filterRow}>
-              <AppInput label="From (YYYY-MM-DD)" onChangeText={setFromDate} style={styles.flex} value={fromDate} />
-              <AppInput label="To (YYYY-MM-DD)" onChangeText={setToDate} style={styles.flex} value={toDate} />
+              <DateField containerStyle={styles.flex} label="From" onChange={setFromDate} value={fromDate} />
+              <DateField containerStyle={styles.flex} label="To" onChange={setToDate} value={toDate} />
             </View>
             <AppButton onPress={loadBookings} title="Apply date filter" variant="outline" />
           </View>
@@ -358,10 +355,11 @@ export default function ServiceBookingsScreen() {
                   Publish a bookable service to manage its blocked dates.
                 </AppText>
               )}
-              <AppInput
-                autoCapitalize="none"
-                label="Date (YYYY-MM-DD)"
-                onChangeText={(value) => {
+              <DateField
+                allowClear={false}
+                label="Date"
+                minimumDate={localDate()}
+                onChange={(value) => {
                   setBlockedDate(value);
                   setIsDateBlocked(false);
                 }}
@@ -465,10 +463,11 @@ export default function ServiceBookingsScreen() {
         visible={Boolean(rescheduleBooking)}
       >
         {rescheduleError ? <InlineAlert message={rescheduleError} variant="error" /> : null}
-        <AppInput
-          autoCapitalize="none"
-          label="New date (YYYY-MM-DD)"
-          onChangeText={(value) => {
+        <DateField
+          allowClear={false}
+          label="New date"
+          minimumDate={localDate(rescheduleBooking?.timeZone || 'UTC')}
+          onChange={(value) => {
             setRescheduleDate(value);
             setRescheduleSlots([]);
             setRescheduleSlot(null);

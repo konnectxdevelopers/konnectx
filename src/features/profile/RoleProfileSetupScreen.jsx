@@ -17,6 +17,7 @@ import {
   AppText,
   CategoryChip,
   ChoiceCard,
+  DateField,
   KeyboardAwareScrollView,
   InlineAlert,
   ProgressBar,
@@ -39,6 +40,7 @@ import PhotoPicker from './PhotoPicker';
 import AssetPicker from './AssetPicker';
 import useResponsive from '../../theme/useResponsive';
 import { colors, radii, spacing } from '../../theme/tokens';
+import { todayDateOnly } from '../../utils/dateOnly';
 
 function firstParam(value) {
   return Array.isArray(value) ? value[0] : value;
@@ -181,6 +183,18 @@ function ProfileField({
         </AppCard>
         {visibleError ? <InlineAlert message={visibleError} variant="error" /> : null}
       </View>
+    );
+  }
+  if (field.type === 'date') {
+    return (
+      <DateField
+        containerStyle={styles.fieldGroup}
+        error={visibleError}
+        label={`${field.label}${field.required ? ' *' : ''}`}
+        maximumDate={todayDateOnly()}
+        onChange={onChange}
+        value={value == null ? '' : String(value)}
+      />
     );
   }
 

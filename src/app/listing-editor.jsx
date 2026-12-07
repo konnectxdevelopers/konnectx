@@ -20,6 +20,7 @@ import {
   AppPressable,
   AppText,
   Badge,
+  DateField,
   InlineAlert,
   LoadingState,
   useToast,
@@ -47,6 +48,7 @@ import {
   uploadListingMediaRequest,
 } from '../services/profiles/roleProfileService';
 import { colors, radii, spacing } from '../theme/tokens';
+import { todayDateOnly } from '../utils/dateOnly';
 
 const TYPE_OPTIONS = [
   { key: 'service', label: 'Service' },
@@ -621,7 +623,12 @@ export default function ListingEditorScreen() {
               <AppInput keyboardType="decimal-pad" label="Salary max" onChangeText={(v) => setField('salaryMax', v)} value={form.salaryMax} />
             </View>
             <AppInput label="Skills (comma-separated)" onChangeText={(v) => setField('skills', v)} value={form.skills} />
-            <AppInput label="Deadline (YYYY-MM-DD)" onChangeText={(v) => setField('deadline', v)} value={form.deadline} />
+            <DateField
+              label="Deadline"
+              minimumDate={todayDateOnly()}
+              onChange={(v) => setField('deadline', v)}
+              value={form.deadline}
+            />
           </>
         ) : listingType === 'freelance_project' ? (
           <>
@@ -634,7 +641,12 @@ export default function ListingEditorScreen() {
             />
             <AppInput label="Required skills (comma-separated)" onChangeText={(v) => setField('skills', v)} value={form.skills} />
             <AppInput label="Deliverables" multiline onChangeText={(v) => setField('deliverables', v)} value={form.deliverables} />
-            <AppInput label="Deadline (YYYY-MM-DD)" onChangeText={(v) => setField('deadline', v)} value={form.deadline} />
+            <DateField
+              label="Deadline"
+              minimumDate={todayDateOnly()}
+              onChange={(v) => setField('deadline', v)}
+              value={form.deadline}
+            />
           </>
         ) : null}
 

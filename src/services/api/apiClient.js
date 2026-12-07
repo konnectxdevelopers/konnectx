@@ -144,7 +144,7 @@ export async function apiRequest(path, options = {}) {
     if (response.status === 401 && hasBearerToken(options.headers)) {
       error.code = 'session_expired';
       error.message = 'Your session has expired. Please sign in again.';
-      authExpiredHandler?.();
+      await authExpiredHandler?.();
     }
     throw error;
   }

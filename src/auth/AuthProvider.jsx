@@ -4,10 +4,16 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { router } from 'expo-router';
 import { registerAuthExpiredHandler } from '../services/api/apiClient';
+import {
+  clearPersistedSession,
+  readPersistedSession,
+  writePersistedSession,
+} from './sessionStorage';
 import {
   requestOtp,
   requestPasswordReset as requestPasswordResetRequest,
@@ -87,22 +93,115 @@ async function persistRoleSelection(session, roleSlug) {
 
 export default function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
-  const ready = true;
+  const [ready, setReady] = useState(false);
+  const [restoreError, setRestoreError] = useState(null);
+  const restoreOperation = useRef(0);
+
+  const applySession = useCallback(async (next) => {
+    const normalized = next ? { ...next, user: withValidMode(next.user) } : null;
+    if (normalized) {
+      await writePersistedSession(normalized);
+    } else {
+      await clearPersistedSession();
+    }
+    setSession(normalized);
+    return normalized;
+  }, []);
+
+  const restoreSession = useCallback(async () => {
+    const operation = restoreOperation.current + 1;
+    restoreOperation.current = operation;
+    setReady(false);
+    setRestoreError(null);
+
+    try {
+      const savedSession = await readPersistedSession();
+      if (restoreOperation.current !== operation) {
+        return;
+      }
+
+      if (!savedSession) {
+        setSession(null);
+        return;
+      }
+
+      const restoredSession = {
+        ...savedSession,
+        user: withValidMode(savedSession.user),
+      };
+      setSession(restoredSession);
+      setReady(true);
+
+      try {
+        const currentUser = await getCurrentUserRequest(restoredSession);
+        if (restoreOperation.current !== operation) {
+          return;
+        }
+        if (currentUser) {
+          const updatedSession = {
+            ...restoredSession,
+            user: withValidMode({
+              ...restoredSession.user,
+              ...currentUser,
+              profile: {
+                ...restoredSession.user.profile,
+                ...currentUser.profile,
+              },
+            }),
+          };
+          await writePersistedSession(updatedSession);
+          if (restoreOperation.current === operation) {
+            setSession(updatedSession);
+          }
+        }
+      } catch (error) {
+        if (restoreOperation.current !== operation) {
+          return;
+        }
+        if (error.status === 401 || error.status === 404) {
+          await clearPersistedSession();
+          setSession(null);
+        } else {
+          console.warn('Could not refresh the saved account details.', error);
+        }
+      }
+    } catch (error) {
+      if (restoreOperation.current === operation) {
+        setRestoreError(error);
+      }
+    } finally {
+      if (restoreOperation.current === operation) {
+        setReady(true);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) {
+        restoreSession();
+      }
+    });
+    return () => {
+      active = false;
+      restoreOperation.current += 1;
+    };
+  }, [restoreSession]);
 
   useEffect(
     () =>
-      registerAuthExpiredHandler(() => {
+      registerAuthExpiredHandler(async () => {
+        try {
+          await clearPersistedSession();
+        } catch (error) {
+          console.error('Unable to clear the expired saved login session.', error);
+        }
         setSession(null);
         router.replace('/login');
       }),
     []
   );
-
-  const applySession = useCallback(async (next) => {
-    const normalized = next ? { ...next, user: withValidMode(next.user) } : null;
-    setSession(normalized);
-    return normalized;
-  }, []);
 
   const signUp = useCallback(
     async (details) => {
@@ -236,14 +335,16 @@ export default function AuthProvider({ children }) {
   );
 
   const signOut = useCallback(async () => {
-    setSession(null);
-  }, []);
+    await applySession(null);
+  }, [applySession]);
 
   const value = useMemo(
     () => ({
       session,
       user: session?.user || null,
       ready,
+      restoreError,
+      restoreSession,
       canHire: canHire(session?.user),
       canOffer: canOffer(session?.user),
       activeMode: session?.user?.activeMode || 'hiring',
@@ -263,6 +364,8 @@ export default function AuthProvider({ children }) {
     [
       session,
       ready,
+      restoreError,
+      restoreSession,
       signUp,
       signIn,
       requestVerification,

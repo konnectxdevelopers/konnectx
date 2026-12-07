@@ -794,6 +794,14 @@ export function registerJobsRecruitmentRoutes(router, { pool, config, authentica
       );
       if (!rows.length) return sendError(res, 404, 'listing_not_found', 'Job was not found.');
       const existing = rows[0];
+      if (target === 'published' && existing.deadline && !isValidDateOnly(dateOnlyValue(existing.deadline))) {
+        return sendError(
+          res,
+          400,
+          'validation_error',
+          'Application deadline must be a valid YYYY-MM-DD date. Edit this job and select a date from the calendar.'
+        );
+      }
       if (target === 'published' && isDeadlineExpired(existing.deadline)) {
         return sendError(res, 409, 'job_expired', 'Update the application deadline before publishing this job.');
       }

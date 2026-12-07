@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { isRunningInExpoGo } from 'expo';
 import { Platform } from 'react-native';
 import { router } from 'expo-router';
 
@@ -14,7 +15,9 @@ export default function NotificationResponseBridge() {
   const lastHandled = useRef(null);
 
   useEffect(() => {
-    if (Platform.OS === 'web') return undefined;
+    if (Platform.OS === 'web' || (Platform.OS === 'android' && isRunningInExpoGo())) {
+      return undefined;
+    }
     let active = true;
     let subscription;
     const handleResponse = (response, Notifications) => {

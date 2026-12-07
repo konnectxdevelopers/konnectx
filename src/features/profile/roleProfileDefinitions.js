@@ -47,7 +47,7 @@ export const roleProfileDefinitions = {
         field('fullName', 'Full name', 'text', { required: true }),
         field('email', 'Email address', 'email', { required: true }),
         field('profilePhoto', 'Profile photo', 'photo'),
-        field('dateOfBirth', 'Date of birth', 'text', { placeholder: 'YYYY-MM-DD' }),
+        field('dateOfBirth', 'Date of birth', 'date'),
         field('gender', 'Gender', 'select', {
           options: ['Woman', 'Man', 'Non-binary', 'Prefer not to say'],
         }),

@@ -11,6 +11,7 @@ import {
   AppPressable,
   AppText,
   Badge,
+  DateField,
   InlineAlert,
   LoadingState,
   SearchBar,
@@ -1185,10 +1186,9 @@ export default function CustomerDashboardScreen({
           value={projectFilterValues.maxBudget}
         />
       </View>
-      <AppInput
+      <DateField
         label="Project deadline by"
-        onChangeText={(value) => setProjectFilterValues((current) => ({ ...current, deadline: value }))}
-        placeholder="YYYY-MM-DD"
+        onChange={(value) => setProjectFilterValues((current) => ({ ...current, deadline: value }))}
         value={projectFilterValues.deadline}
       />
       <AppInput

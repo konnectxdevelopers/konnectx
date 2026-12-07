@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useAuth } from '../auth/AuthProvider';
+import { nextRouteForUser, useAuth } from '../auth/AuthProvider';
+import useBackNavigation from '../hooks/useBackNavigation';
 import {
   AppButton,
   AppHeader,
@@ -17,6 +18,7 @@ import { colors, radii, spacing } from '../theme/tokens';
 
 export default function MessagesScreen() {
   const { session } = useAuth();
+  const goBack = useBackNavigation(nextRouteForUser(session?.user));
   const [conversations, setConversations] = useState([]);
   const [pagination, setPagination] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -69,7 +71,7 @@ export default function MessagesScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <AppHeader
-        onBack={() => router.back()}
+        onBack={goBack}
         rightAction={{ icon: 'bell-outline', onPress: () => router.push('/notifications'), accessibilityLabel: 'Notifications' }}
         showBack
         subtitle="Private conversations linked to your activity"

@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../auth/AuthProvider';
 import {
   AppButton,
+  DateField,
   AppHeader,
   AppInput,
   AppPressable,
@@ -36,6 +37,7 @@ import {
   uploadProjectAttachmentRequest,
 } from '../services/profiles/roleProfileService';
 import { colors, radii, spacing } from '../theme/tokens';
+import { todayDateOnly } from '../utils/dateOnly';
 
 const SECTION_FOR_TYPE = {
   product: 'product',
@@ -507,13 +509,23 @@ export default function MarketplaceManageScreen() {
                   <AppInput label="Experience requirements" onChangeText={(value) => setField('experienceRequired', value)} value={form.experienceRequired} />
                   <AppInput label="Education requirements" onChangeText={(value) => setField('educationRequired', value)} value={form.educationRequired} />
                   <AppInput label="Required skills (comma-separated)" onChangeText={(value) => setField('skills', value)} value={form.skills} />
-                  <AppInput label="Application deadline (YYYY-MM-DD)" onChangeText={(value) => setField('deadline', value)} value={form.deadline} />
+                  <DateField
+                    label="Application deadline"
+                    minimumDate={todayDateOnly()}
+                    onChange={(value) => setField('deadline', value)}
+                    value={form.deadline}
+                  />
                 </>
               ) : (
                 <>
                   <AppInput label="Required skills (comma-separated)" onChangeText={(value) => setField('skills', value)} value={form.skills} />
                   <AppInput keyboardType="decimal-pad" label="Budget" onChangeText={(value) => setField('budget', value)} value={form.budget} />
-                  <AppInput label="Deadline (YYYY-MM-DD)" onChangeText={(value) => setField('deadline', value)} value={form.deadline} />
+                  <DateField
+                    label="Deadline"
+                    minimumDate={todayDateOnly()}
+                    onChange={(value) => setField('deadline', value)}
+                    value={form.deadline}
+                  />
                   <AppInput label="Deliverables" multiline onChangeText={(value) => setField('deliverables', value)} value={form.deliverables} />
                   <ChoiceRow label="Work mode" options={['on-site', 'remote', 'hybrid']} value={form.workMode} onChange={(value) => setField('workMode', value)} />
                   <AppInput label="Location" onChangeText={(value) => setField('location', value)} value={form.location} />

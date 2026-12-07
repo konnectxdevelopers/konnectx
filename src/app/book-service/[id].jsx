@@ -10,6 +10,7 @@ import {
   AppPressable,
   AppText,
   Badge,
+  DateField,
   EmptyState,
   ErrorState,
   InlineAlert,
@@ -22,6 +23,7 @@ import {
   getServiceDetailRequest,
 } from '../../services/marketplace/marketplaceService';
 import { colors, radii, spacing } from '../../theme/tokens';
+import { todayDateOnly } from '../../utils/dateOnly';
 
 function providerDate(timeZone) {
   try {
@@ -307,15 +309,15 @@ export default function BookServiceScreen() {
 
         <View style={styles.card}>
           <AppText variant="subtitle" color={colors.text}>Appointment date</AppText>
-          <AppInput
-            autoCapitalize="none"
-            label="Date (YYYY-MM-DD)"
-            onChangeText={(value) => {
+          <DateField
+            allowClear={false}
+            label="Appointment date"
+            minimumDate={todayDateOnly(service.timeZone || 'UTC')}
+            onChange={(value) => {
               setDate(value);
               setAvailability(null);
               setSelectedSlot(null);
             }}
-            placeholder="2026-12-01"
             value={date}
           />
           <AppButton loading={loadingSlots} onPress={loadSlots} title="Check availability" variant="secondary" />
