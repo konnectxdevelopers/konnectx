@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AppIcon from './AppIcon';
 import AppText from './AppText';
@@ -40,7 +40,7 @@ export function ToastProvider({ children }) {
     Animated.timing(progress, {
       toValue: 0,
       duration: motion.fast,
-      useNativeDriver: true,
+      useNativeDriver: Platform.OS !== 'web',
     }).start(({ finished }) => {
       if (finished) {
         setToast(null);
@@ -80,7 +80,7 @@ export function ToastProvider({ children }) {
       progress.stopAnimation();
       Animated.spring(progress, {
         toValue: 1,
-        useNativeDriver: true,
+        useNativeDriver: Platform.OS !== 'web',
         ...motion.spring,
       }).start();
       timer.current = setTimeout(hideToast, options.duration || 3200);

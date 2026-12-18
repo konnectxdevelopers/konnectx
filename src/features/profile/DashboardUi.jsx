@@ -44,7 +44,7 @@ export function DashboardImageBackdrop({
       <Image
         resizeMode={resizeMode}
         source={source}
-        style={[StyleSheet.absoluteFill, imageStyle]}
+        style={[StyleSheet.absoluteFill, styles.backdropImage, imageStyle]}
       />
       {children}
     </View>
@@ -84,7 +84,7 @@ export function DashboardLayout({
 
   const leaveWorkspace = async () => {
     await signOut();
-    router.replace('/welcome');
+    router.replace('/');
   };
 
   return (
@@ -241,7 +241,7 @@ export function DashboardGreeting({
             onPress={onLocationPress}
             style={styles.locationRow}
           >
-            <AppIcon color={colors.cta} name="map-marker" size={14} />
+            <AppIcon color={colors.primary} name="map-marker" size={14} />
             <AppText color={colors.textSecondary} numberOfLines={1} style={styles.locationText} variant="caption">
               {location}
             </AppText>
@@ -896,6 +896,10 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
+  backdropImage: {
+    width: '100%',
+    height: '100%',
+  },
   screen: {
     flex: 1,
   },
@@ -992,7 +996,11 @@ const styles = StyleSheet.create({
     ...shadows.brand,
   },
   heroBackground: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
   },
   heroImage: {
     borderRadius: radii.xxl,
@@ -1277,7 +1285,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primarySoft,
   },
   assetLoadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(7,42,32,0.18)',

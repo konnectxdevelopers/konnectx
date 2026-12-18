@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as DocumentPicker from 'expo-document-picker';
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../auth/AuthProvider';
@@ -26,6 +25,7 @@ import {
   submitProposalRequest,
 } from '../../services/marketplace/marketplaceService';
 import { uploadProposalAttachmentRequest } from '../../services/profiles/roleProfileService';
+import { pickDocuments } from '../../utils/documentPicker';
 import { colors, radii, spacing } from '../../theme/tokens';
 
 function formatBudget(proj) {
@@ -158,12 +158,11 @@ export default function ProjectDetailScreen() {
 
   const handlePickAttachment = async () => {
     try {
-      const doc = await DocumentPicker.getDocumentAsync({
-        type: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
-        copyToCacheDirectory: true,
+      const assets = await pickDocuments({
+        types: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
         multiple: true,
       });
-      if (doc.canceled || !doc.assets?.length) return;
+      if (!assets.length) return;
       const availableSlots = Math.max(0, 5 - attachments.length);
       if (!availableSlots) {
         setPropError('Attach at most 5 proposal files.');
@@ -174,7 +173,7 @@ export default function ProjectDetailScreen() {
       const selectedRole = session?.user?.capabilities?.includes('professional')
         ? 'professional'
         : session?.user?.capabilities?.includes('business') ? 'business' : 'professional';
-      const selectedAssets = doc.assets.slice(0, availableSlots);
+      const selectedAssets = assets.slice(0, availableSlots);
       const uploaded = await Promise.all(selectedAssets.map((asset) =>
         uploadProposalAttachmentRequest(session, selectedRole, asset)
       ));

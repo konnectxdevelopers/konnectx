@@ -19,7 +19,8 @@ function priceLabel(service) {
     if (service.pricingType === 'quote_required') return 'Quote required';
     return service.pricingType === 'negotiable' ? 'Negotiable' : 'Contact for price';
   }
-  const amount = `${service.currency || ''} ${service.price}`.trim();
+  const currencySymbol = service.currency === 'INR' ? '₹' : service.currency === 'USD' ? '$' : service.currency || '';
+  const amount = `${currencySymbol}${Number(service.price).toLocaleString('en-IN')}`.trim();
   return service.pricingType === 'starting_from'
     ? `${pricingLabels.starting_from} ${amount}`
     : `${amount}${
@@ -27,7 +28,7 @@ function priceLabel(service) {
       }`;
 }
 
-export default function ServiceListingCard({ service, onPress, compact = false }) {
+export default function ServiceListingCard({ service, onPress, compact = false, actions = null }) {
   const [imageFailed, setImageFailed] = useState(false);
   const image = service.media?.find((item) => item.mediaType === 'image' && item.url);
   const location = service.locations?.[0];
@@ -40,13 +41,14 @@ export default function ServiceListingCard({ service, onPress, compact = false }
   const fallback = dashboardArtworkForCategory(service.categoryName || service.title);
 
   return (
-    <AppPressable
-      accessibilityRole="button"
-      onPress={onPress}
-      scaleTo={0.985}
-      style={[styles.card, compact && styles.compact]}
-    >
-      <View style={[styles.mediaWrap, compact && styles.compactMediaWrap]}>
+    <View style={styles.card}>
+      <AppPressable
+        accessibilityRole="button"
+        onPress={onPress}
+        scaleTo={0.985}
+        style={[styles.cardPress, compact && styles.compact]}
+      >
+        <View style={[styles.mediaWrap, compact && styles.compactMediaWrap]}>
         {image?.url && !imageFailed ? (
           <Image
             accessibilityLabel={service.title}
@@ -112,8 +114,10 @@ export default function ServiceListingCard({ service, onPress, compact = false }
             ) : null}
           </View>
         </View>
-      </View>
-    </AppPressable>
+        </View>
+      </AppPressable>
+      {actions ? <View style={styles.actionBar}>{actions}</View> : null}
+    </View>
   );
 }
 
@@ -126,6 +130,19 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     ...shadows.sm,
   },
+  cardPress: {
+    width: '100%',
+  },
+  actionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
+    backgroundColor: colors.surface,
+  },
   compact: {
     flexDirection: 'row',
     alignItems: 'stretch',
@@ -136,9 +153,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceAlt,
   },
   compactMediaWrap: {
-    width: 116,
-    aspectRatio: undefined,
-    minHeight: 154,
+    width: 112,
+    aspectRatio: 4 / 3,
+    alignSelf: 'center',
+    marginLeft: spacing.sm,
+    borderRadius: radii.md,
+    overflow: 'hidden',
   },
   image: {
     width: '100%',

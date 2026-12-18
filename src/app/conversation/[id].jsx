@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as DocumentPicker from 'expo-document-picker';
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../auth/AuthProvider';
@@ -27,6 +26,7 @@ import {
   deletePendingUploadRequest,
   uploadResumeAttachmentRequest,
 } from '../../services/profiles/roleProfileService';
+import { pickDocuments, safeDisplayName } from '../../utils/documentPicker';
 import { colors, radii, spacing } from '../../theme/tokens';
 
 function createRequestKey() {
@@ -151,12 +151,11 @@ export default function ConversationScreen() {
 
   const pickAttachments = async () => {
     try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
-        copyToCacheDirectory: true,
+      const assets = await pickDocuments({
+        types: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
         multiple: true,
       });
-      if (result.canceled || !result.assets?.length) return;
+      if (!assets.length) return;
       const remaining = Math.max(0, 5 - attachments.length);
       if (!remaining) {
         showToast('Attach up to five files per message.', 'error');
@@ -164,15 +163,16 @@ export default function ConversationScreen() {
       }
       setUploading(true);
       setError(null);
+      const selected = assets.slice(0, remaining);
       const uploaded = [];
-      for (const asset of result.assets.slice(0, remaining)) {
+      for (const asset of selected) {
         uploaded.push(await uploadResumeAttachmentRequest(session, uploadRole(session?.user), asset));
       }
       setAttachments((current) => [
         ...current,
         ...uploaded.map((item, index) => ({
           id: item.id,
-          name: result.assets[index]?.name || 'Message attachment',
+          name: selected[index]?.name || 'Message attachment',
         })),
       ].slice(0, 5));
     } catch (requestError) {
@@ -290,7 +290,7 @@ export default function ConversationScreen() {
                   style={styles.attachment}
                 >
                   <AppText color={mine ? colors.inverse : colors.primary} variant="label">
-                    {attachment.fileName}
+                    {safeDisplayName(attachment.fileName, attachment.contentType)}
                   </AppText>
                   <AppText color={mine ? colors.inverse : colors.muted} variant="caption">
                     {Math.max(1, Math.round(attachment.byteSize / 1024))} KB · Open securely

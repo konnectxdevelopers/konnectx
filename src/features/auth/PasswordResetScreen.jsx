@@ -17,6 +17,7 @@ import {
   InlineAlert,
   KeyboardAwareScrollView,
   IconButton,
+  ScreenBackdrop,
   useToast,
 } from '../../components/ui';
 import { useAuth } from '../../auth/AuthProvider';
@@ -122,6 +123,7 @@ export default function PasswordResetScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <ScreenBackdrop source={require('../../../assets/loginsc.jpg')} />
       <StatusBar style="dark" />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -223,7 +225,7 @@ export default function PasswordResetScreen() {
               title={t(codeRequested
                 ? 'flow.passwordReset.submit'
                 : 'flow.passwordReset.sendCode')}
-              variant="cta"
+              variant="primary"
             />
             {codeRequested ? (
               <AppButton

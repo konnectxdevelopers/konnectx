@@ -42,7 +42,7 @@ export default function BottomSheet({
     translateY.setValue(hiddenOffset);
     Animated.spring(translateY, {
       toValue: 0,
-      useNativeDriver: true,
+      useNativeDriver: Platform.OS !== 'web',
       ...motion.spring,
     }).start();
   }, [hiddenOffset, translateY, visible]);
@@ -51,7 +51,7 @@ export default function BottomSheet({
     Animated.timing(translateY, {
       toValue: hiddenOffset,
       duration: motion.base,
-      useNativeDriver: true,
+      useNativeDriver: Platform.OS !== 'web',
     }).start(({ finished }) => {
       if (finished) {
         onClose?.();
@@ -132,7 +132,11 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     backgroundColor: colors.overlay,
   },
   sheet: {

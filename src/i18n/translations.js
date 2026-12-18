@@ -46,7 +46,7 @@ export const translations = {
         },
         work: {
           eyebrow: 'WORK, ORGANIZED',
-          title: 'Keep every project moving.',
+          title: 'Keep every project moving, end to end.',
           subtitle: 'Bring requests, projects, and payments together in one clear view.',
           points: [
             'Track project progress',
@@ -63,6 +63,10 @@ export const translations = {
         thisMonth: 'THIS MONTH',
         tapToExplore: 'Tap a bar to explore',
         dragToContinue: 'Drag to continue',
+        dragToSkip: 'Drag to skip ahead',
+        skip: 'Skip',
+        allSet: 'All set',
+        chooseOption: 'Pick an option above',
         growing: 'GROWING',
         newConnections: 'NEW CONNECTIONS',
         thisWeek: 'THIS WEEK',
@@ -130,11 +134,11 @@ export const translations = {
         language: 'Language',
         title: 'Hire, offer and grow — from one account.',
         subtitle:
-          'KonnectX connects local customers with trusted professionals, service providers and businesses.',
+          'Your trusted local marketplace for services and local work.',
         continue: 'Continue setup',
         getStarted: 'Get started',
         haveAccount: 'I already have an account',
-        back: 'Welcome',
+        back: 'Back',
         benefits: {
           1: {
             title: 'One account, both sides',
@@ -155,7 +159,6 @@ export const translations = {
         demoNotice:
           'No API is connected, so accounts are stored only on this device. Nothing is sent to a server.',
         passwordHint: 'At least 8 characters',
-        otpNotice: 'Verify your email address to activate your account.',
         phoneOptionalLabel: 'Phone number (optional)',
         phoneOptionalPlaceholder: 'Enter your phone number',
         emailSentTitle: 'Check your email',
@@ -541,6 +544,10 @@ export const translations = {
         thisMonth: 'ఈ నెల',
         tapToExplore: 'చూడటానికి బార్‌ను తాకండి',
         dragToContinue: 'కొనసాగించడానికి లాగండి',
+        dragToSkip: 'ముందుకు వెళ్లేందుకు లాగండి',
+        skip: 'దాటవేయండి',
+        allSet: 'సిద్ధం',
+        chooseOption: 'పైన ఒక ఎంపికను ఎంచుకోండి',
         growing: 'వృద్ధి చెందుతోంది',
         newConnections: 'కొత్త కనెక్షన్‌లు',
         thisWeek: 'ఈ వారం',
@@ -612,7 +619,7 @@ export const translations = {
         continue: 'సెటప్ కొనసాగించండి',
         getStarted: 'ప్రారంభించండి',
         haveAccount: 'నాకు ఇప్పటికే ఖాతా ఉంది',
-        back: 'స్వాగతం',
+        back: 'వెనుకకు',
         benefits: {
           1: {
             title: 'ఒకే ఖాతా, రెండు వైపులా',
@@ -633,7 +640,6 @@ export const translations = {
         demoNotice:
           'API అనుసంధానించబడలేదు, కాబట్టి ఖాతాలు ఈ పరికరంలో మాత్రమే నిల్వ ఉంటాయి. సర్వర్‌కు ఏమీ పంపబడదు.',
         passwordHint: 'కనీసం 8 అక్షరాలు',
-        otpNotice: 'మీ ఖాతాను ప్రారంభించడానికి మీ ఇమెయిల్‌ను ధృవీకరించండి.',
         phoneOptionalLabel: 'ఫోన్ నంబర్ (ఐచ్ఛికం)',
         phoneOptionalPlaceholder: 'మీ ఫోన్ నంబర్ నమోదు చేయండి',
         emailSentTitle: 'మీ ఇమెయిల్‌ను తనిఖీ చేయండి',
@@ -1010,6 +1016,10 @@ export const translations = {
         thisMonth: 'इस महीने',
         tapToExplore: 'देखने के लिए बार पर टैप करें',
         dragToContinue: 'जारी रखने के लिए खींचें',
+        dragToSkip: 'आगे बढ़ने के लिए खींचें',
+        skip: 'छोड़ें',
+        allSet: 'तैयार',
+        chooseOption: 'ऊपर एक विकल्प चुनें',
         growing: 'बढ़ रहा है',
         newConnections: 'नए कनेक्शन',
         thisWeek: 'इस सप्ताह',
@@ -1081,7 +1091,7 @@ export const translations = {
         continue: 'सेटअप जारी रखें',
         getStarted: 'शुरू करें',
         haveAccount: 'मेरा पहले से खाता है',
-        back: 'स्वागत',
+        back: 'वापस',
         benefits: {
           1: {
             title: 'एक खाता, दोनों पक्ष',
@@ -1102,7 +1112,6 @@ export const translations = {
         demoNotice:
           'API जुड़ा नहीं है, इसलिए खाते केवल इस डिवाइस पर सहेजे जाते हैं। सर्वर पर कुछ नहीं भेजा जाता।',
         passwordHint: 'कम से कम 8 अक्षर',
-        otpNotice: 'अपना खाता सक्रिय करने के लिए ईमेल सत्यापित करें।',
         phoneOptionalLabel: 'फ़ोन नंबर (वैकल्पिक)',
         phoneOptionalPlaceholder: 'अपना फ़ोन नंबर दर्ज करें',
         emailSentTitle: 'अपना ईमेल देखें',

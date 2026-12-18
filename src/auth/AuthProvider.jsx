@@ -397,7 +397,7 @@ export function useAuth() {
  */
 export function nextRouteForUser(user) {
   if (!user) {
-    return '/welcome';
+    return '/';
   }
   const role = user.selectedRole || user.profile?.registration?.selectedRole;
   if (!role || !rolesBySlug[role]) {

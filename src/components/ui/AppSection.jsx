@@ -18,6 +18,10 @@ export default function AppSection({
   style,
   headerStyle,
   contentStyle,
+  titleColor = colors.text,
+  subtitleColor = colors.muted,
+  titleStyle,
+  subtitleStyle,
 }) {
   const hasHeader = eyebrow || title || subtitle || actionLabel;
 
@@ -32,12 +36,16 @@ export default function AppSection({
               </AppText>
             ) : null}
             {title ? (
-              <AppText variant="subtitle" color={colors.text}>
+              <AppText variant="subtitle" color={titleColor} style={titleStyle}>
                 {title}
               </AppText>
             ) : null}
             {subtitle ? (
-              <AppText variant="footnote" color={colors.muted} style={styles.subtitle}>
+              <AppText
+                variant="footnote"
+                color={subtitleColor}
+                style={[styles.subtitle, subtitleStyle]}
+              >
                 {subtitle}
               </AppText>
             ) : null}

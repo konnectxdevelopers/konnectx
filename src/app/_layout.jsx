@@ -22,7 +22,6 @@ export default function RootLayout() {
             >
               <Stack.Screen name="index" options={{ animation: 'fade' }} />
               <Stack.Screen name="language" options={{ animation: 'fade' }} />
-              <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
               <Stack.Screen name="home" options={{ animation: 'fade' }} />
               <Stack.Screen name="signup" options={{ animation: 'fade' }} />
               <Stack.Screen name="login" options={{ animation: 'fade' }} />

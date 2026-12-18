@@ -28,6 +28,7 @@ export { default as ModeSwitch } from './ModeSwitch';
 export { default as ProgressBar } from './ProgressBar';
 export { default as Rating } from './Rating';
 export { default as SearchBar } from './SearchBar';
+export { default as ScreenBackdrop } from './ScreenBackdrop';
 export { default as Skeleton, SkeletonCard, SkeletonText } from './Skeleton';
 export { default as StepIndicator } from './StepIndicator';
 export { ToastProvider, useToast } from './Toast';

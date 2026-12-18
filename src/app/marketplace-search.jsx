@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useAuth } from '../auth/AuthProvider';
+import { nextRouteForUser, useAuth } from '../auth/AuthProvider';
+import useBackNavigation from '../hooks/useBackNavigation';
 import {
   AppButton,
   AppHeader,
@@ -98,6 +99,7 @@ function navigateToResult(item) {
 export default function MarketplaceSearchScreen() {
   const { q: initialQ, type: initialType } = useLocalSearchParams();
   const { session } = useAuth();
+  const goBack = useBackNavigation(nextRouteForUser(session?.user));
 
   const initialTypeValue = initialType ? String(initialType) : 'all';
   const initialTypeKey = TYPE_TABS.some((tab) => tab.key === initialTypeValue) ? initialTypeValue : 'all';
@@ -429,7 +431,12 @@ export default function MarketplaceSearchScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <AppHeader subtitle="Search across all 6 destinations" title="Marketplace Search" />
+      <AppHeader
+        onBack={goBack}
+        showBack
+        subtitle="Search across all 6 destinations"
+        title="Marketplace Search"
+      />
 
       <View style={styles.topArea}>
         <SearchBar

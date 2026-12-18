@@ -199,6 +199,26 @@ export async function uploadResumeAttachmentRequest(session, role, source) {
     return uploadAsset(session, role || 'customer', 'application-resume', source, 'application/pdf');
   }
 
+  // Local picks (content:// from the system picker, or file:// URIs) can be
+  // streamed straight from the File API without an extra legacy copy, which
+  // fails on some Android/Expo Go builds with "Location ... isn't readable".
+  if (/^(file|content):/i.test(uri)) {
+    try {
+      return await uploadAsset(
+        session,
+        role || 'customer',
+        'application-resume',
+        typeof source === 'object' ? source : { uri },
+        'application/pdf'
+      );
+    } catch (directError) {
+      // Fall through to the legacy copy + upload flow below.
+      if (__DEV__) {
+        console.warn('Direct resume upload failed, retrying via app cache.', directError);
+      }
+    }
+  }
+
   const cacheDirectory = LegacyFileSystem.cacheDirectory;
   if (!cacheDirectory) {
     throw new Error('The app cache is unavailable for resume upload.');
@@ -207,7 +227,13 @@ export async function uploadResumeAttachmentRequest(session, role, source) {
     .replace(/[^a-zA-Z0-9._-]/g, '_');
   const cachedUri = `${cacheDirectory}resume-${Date.now()}-${safeName}`;
   try {
-    await LegacyFileSystem.copyAsync({ from: uri, to: cachedUri });
+    try {
+      await LegacyFileSystem.copyAsync({ from: uri, to: cachedUri });
+    } catch (copyError) {
+      throw new Error('The selected file could not be read. Please pick it again or choose another file.', {
+        cause: copyError,
+      });
+    }
     const fileInfo = await LegacyFileSystem.getInfoAsync(cachedUri);
     if (!fileInfo.exists || !Number.isFinite(fileInfo.size)) {
       throw new Error('The selected resume could not be copied to app storage.');

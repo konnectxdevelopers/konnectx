@@ -80,7 +80,7 @@ export default function ProfileScreen() {
               onPress={() => router.push('/login')}
               size="lg"
               title={t('auth.signIn')}
-              variant="cta"
+              variant="primary"
             />
             <AppButton
               fullWidth
@@ -103,7 +103,7 @@ export default function ProfileScreen() {
   const performSignOut = async () => {
     setConfirmOpen(false);
     await signOut();
-    router.replace('/welcome');
+    router.replace('/');
   };
 
   return (
@@ -197,7 +197,7 @@ export default function ProfileScreen() {
             onPress={() => router.push(roleProfileRoute)}
             style={styles.editButton}
             title={t('flow.profile.edit')}
-            variant="cta"
+            variant="primary"
           />
         </AppCard>
 

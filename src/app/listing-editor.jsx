@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import * as DocumentPicker from 'expo-document-picker';
 import {
   Alert,
   Image,
@@ -26,6 +25,7 @@ import {
   useToast,
 } from '../components/ui';
 import ListingPreviewContent from '../features/marketplace/ListingPreviewContent';
+import { pickDocuments } from '../utils/documentPicker';
 import {
   attachListingMediaRequest,
   createListingRequest,
@@ -323,12 +323,11 @@ export default function ListingEditorScreen() {
       setError(null);
       let assetSource = null;
       if (mediaType === 'document') {
-        const doc = await DocumentPicker.getDocumentAsync({
-          type: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
-          copyToCacheDirectory: true,
+        const [doc] = await pickDocuments({
+          types: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
         });
-        if (doc.canceled || !doc.assets?.[0]) return;
-        assetSource = doc.assets[0];
+        if (!doc) return;
+        assetSource = doc;
       } else {
         const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
         if (!perm.granted) {

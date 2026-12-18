@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as DocumentPicker from 'expo-document-picker';
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../auth/AuthProvider';
@@ -24,6 +23,7 @@ import {
   saveFavoriteRequest,
 } from '../../services/marketplace/marketplaceService';
 import { uploadResumeAttachmentRequest } from '../../services/profiles/roleProfileService';
+import { pickDocuments } from '../../utils/documentPicker';
 import { colors, radii, spacing } from '../../theme/tokens';
 
 function formatSalary(job) {
@@ -146,15 +146,14 @@ export default function JobDetailScreen() {
 
   const handlePickResume = async () => {
     try {
-      const doc = await DocumentPicker.getDocumentAsync({
-        type: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
-        copyToCacheDirectory: false,
+      const [asset] = await pickDocuments({
+        types: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
       });
-      if (doc.canceled || !doc.assets?.[0]) return;
+      if (!asset) return;
       setUploading(true);
       setApplyError(null);
-      const uploaded = await uploadResumeAttachmentRequest(session, session?.user?.selectedRole || 'customer', doc.assets[0]);
-      setResumeAsset({ id: uploaded.id, name: doc.assets[0].name || 'Resume.pdf' });
+      const uploaded = await uploadResumeAttachmentRequest(session, session?.user?.selectedRole || 'customer', asset);
+      setResumeAsset({ id: uploaded.id, name: asset.name || 'Resume.pdf' });
     } catch (err) {
       setApplyError(err?.message || 'Could not upload resume.');
     } finally {

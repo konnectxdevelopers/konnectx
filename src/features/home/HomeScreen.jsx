@@ -1,35 +1,62 @@
 import { useMemo } from 'react';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Image, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import {
-  AppCard,
-  AppHeader,
-  AppIcon,
-  AppSection,
-  AppText,
-  CategoryCard,
-  Divider,
-  ListRow,
-} from '../../components/ui';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AppIcon, AppPressable, AppText } from '../../components/ui';
 import { useLocale } from '../../i18n/LocaleProvider';
 import { roleOptions } from '../roles/roles';
 import useResponsive from '../../theme/useResponsive';
 import { colors, radii, shadows, spacing } from '../../theme/tokens';
 
-const roleVisuals = {
-  customer: { tone: 'mint' },
-  professional: { tone: 'coral' },
-  business: { tone: 'blue' },
-  hiring: { tone: 'amber' },
+const roleTones = {
+  customer: { surface: '#EAF2EF', ink: colors.primary },
+  professional: { surface: '#E7F6EF', ink: colors.success },
+  business: { surface: '#EAF2EF', ink: colors.primaryLight },
+  hiring: { surface: '#F1F5F3', ink: colors.primary },
 };
 
-const featureIcons = ['magnify', 'tools', 'swap-horizontal'];
+const MINT = '#8FE3BE';
+
+function RoleOption({ role, onPress }) {
+  const tone = roleTones[role.slug] || roleTones.customer;
+
+  return (
+    <AppPressable
+      accessibilityRole="button"
+      onPress={onPress}
+      scaleTo={0.98}
+      style={styles.roleCard}
+    >
+      <View style={[styles.iconTile, { backgroundColor: tone.surface }]}>
+        <AppIcon name={role.icon} size={22} color={tone.ink} />
+      </View>
+
+      <View style={styles.roleCopy}>
+        <AppText color={colors.text} style={styles.roleTitle}>
+          {role.title}
+        </AppText>
+        <AppText
+          color={colors.textSecondary}
+          numberOfLines={2}
+          style={styles.roleDescription}
+        >
+          {role.description}
+        </AppText>
+      </View>
+
+      <View style={styles.arrow}>
+        <AppIcon name="arrow-right" size={17} color={colors.primary} />
+      </View>
+    </AppPressable>
+  );
+}
 
 export default function HomeScreen() {
   const { t } = useLocale();
   const responsive = useResponsive();
+  const insets = useSafeAreaInsets();
 
   const roles = useMemo(
     () =>
@@ -41,141 +68,85 @@ export default function HomeScreen() {
     [t]
   );
 
-  const features = t('home.features');
-
-  const renderRoleRow = (row, rowIndex) => (
-    <View key={`row-${rowIndex}`} style={styles.gridRow}>
-      {row.map((role) => (
-        <CategoryCard
-          key={role.slug}
-          description={role.description}
-          icon={role.icon}
-          label={role.title}
-          onPress={() => router.push(`/${role.slug}`)}
-          style={styles.gridCard}
-          tone={roleVisuals[role.slug]?.tone || 'mint'}
-        />
-      ))}
-      {row.length === 1 && responsive.columns === 2 ? <View style={styles.gridFiller} /> : null}
-    </View>
-  );
-
-  const rows = [];
-  for (let index = 0; index < roles.length; index += responsive.columns) {
-    rows.push(roles.slice(index, index + responsive.columns));
-  }
-
   return (
-    <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
-      <StatusBar style="dark" />
-      <ScrollView
-        alwaysBounceVertical={false}
-        bounces={false}
-        contentContainerStyle={[
-          styles.content,
-          {
-            paddingHorizontal: responsive.horizontalPadding,
-            paddingBottom: spacing.xl,
-          },
-        ]}
-        keyboardShouldPersistTaps="handled"
-        contentInsetAdjustmentBehavior="never"
-        overScrollMode="never"
-        style={styles.scroll}
-        showsVerticalScrollIndicator={false}
-      >
-        <AppHeader
-          left={
-            <View style={styles.brandLockup}>
-              <View style={styles.brandMark}>
-                <Image
-                  accessibilityLabel="KonnectX logo"
-                  resizeMode="contain"
-                  source={require('../../../assets/logo.png')}
-                  style={styles.brandLogo}
-                />
-              </View>
-              <View>
-                <AppText variant="subtitle" color={colors.primary} style={styles.brandName}>
-                  KonnectX
-                </AppText>
-                <AppText variant="overline" color={colors.muted} style={styles.brandCaption}>
-                  {t('home.accountTypeCaption')}
-                </AppText>
-              </View>
-            </View>
-          }
-          style={styles.header}
-          transparent
-        />
+    <SafeAreaView edges={['top']} style={styles.safeArea}>
+      <StatusBar style="light" />
 
-        <AppCard style={styles.hero} variant="brand">
-          <View style={styles.heroOrbLarge} />
-          <View style={styles.heroOrbSmall} />
-          <View style={styles.heroEyebrow}>
-            <View style={styles.heroDot} />
-            <AppText variant="overline" color="#CFE0D9">
-              {t('home.heroEyebrow')}
+      <View pointerEvents="none" style={styles.headerBackdrop}>
+        <View style={styles.headerOrbLarge} />
+        <View style={styles.headerOrbSmall} />
+      </View>
+
+      <View style={styles.header}>
+        <View style={styles.brandRow}>
+          <View style={styles.brandMark}>
+            <Image
+              accessibilityLabel="KonnectX logo"
+              resizeMode="contain"
+              source={require('../../../assets/logo.png')}
+              style={styles.brandLogo}
+            />
+          </View>
+          <View style={styles.brandText}>
+            <AppText color={colors.inverse} style={styles.brandName}>
+              KonnectX
             </AppText>
-          </View>
-          <AppText variant="h2" color={colors.inverse} style={styles.heroTitle}>
-            {t('home.heroTitle')}
-          </AppText>
-          <AppText variant="footnote" color="#CFE0D9" style={styles.heroSubtitle}>
-            {t('home.heroSubtitle')}
-          </AppText>
-
-          <View style={styles.heroFooter}>
-            <AppText variant="caption" color="#E4F0EB">
-              {t('home.heroFootnote')}
+            <AppText color={MINT} style={styles.brandCaption}>
+              {t('home.accountTypeCaption')}
             </AppText>
-            <View style={styles.heroPill}>
-              <AppText variant="overline" color="#E4F0EB">
-                {t('home.paths', { count: '04' })}
-              </AppText>
-            </View>
-          </View>
-        </AppCard>
-
-        <AppSection
-          contentStyle={styles.sectionContent}
-          subtitle={t('home.sectionSubtitle')}
-          title={t('home.sectionTitle')}
-        >
-          <View style={styles.grid}>{rows.map(renderRoleRow)}</View>
-        </AppSection>
-
-        <AppSection subtitle={t('home.whySubtitle')} title={t('home.whyTitle')}>
-          <AppCard padding="none" variant="outlined">
-            {features.map((feature, index) => (
-              <View key={feature.title}>
-                <ListRow
-                  description={feature.description}
-                  icon={featureIcons[index]}
-                  title={feature.title}
-                  tone={index === 1 ? 'coral' : 'mint'}
-                />
-                {index < features.length - 1 ? <Divider inset={spacing.lg} /> : null}
-              </View>
-            ))}
-          </AppCard>
-        </AppSection>
-
-        <View style={styles.trustRow}>
-          <View style={styles.trustIcon}>
-            <AppIcon name="shield-check-outline" size={17} color={colors.success} />
-          </View>
-          <AppText variant="caption" color={colors.muted} style={styles.trustText}>
-            {t('home.heroFootnote')}
-          </AppText>
-          <View style={styles.trustDots}>
-            {[0, 1, 2].map((index) => (
-              <View key={index} style={[styles.trustDot, index > 0 && styles.trustDotOverlap]} />
-            ))}
           </View>
         </View>
-      </ScrollView>
 
+        <AppText color={colors.inverse} style={styles.title}>
+          {t('home.sectionTitle')}
+        </AppText>
+        <AppText color="#CFE0D9" style={styles.subtitle}>
+          {t('home.sectionSubtitle')}
+        </AppText>
+      </View>
+
+      <View style={styles.sheet}>
+        <LinearGradient
+          colors={['#F1F8F4', '#FFFFFF', '#E7F1EC']}
+          locations={[0, 0.4, 1]}
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+        />
+        <ScrollView
+          alwaysBounceVertical={false}
+          bounces={false}
+          contentContainerStyle={[
+            styles.content,
+            {
+              paddingHorizontal: responsive.horizontalPadding,
+              paddingBottom: insets.bottom + spacing.xl,
+            },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          contentInsetAdjustmentBehavior="never"
+          overScrollMode="never"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.roleList}>
+            {roles.map((role) => (
+              <RoleOption
+                key={role.slug}
+                onPress={() => router.push(`/${role.slug}`)}
+                role={role}
+              />
+            ))}
+          </View>
+
+          <View style={styles.tip}>
+            <View style={styles.tipIcon}>
+              <AppIcon name="swap-horizontal" size={15} color={colors.success} />
+            </View>
+            <AppText variant="caption" color={colors.textSecondary} style={styles.tipText}>
+              {t('home.heroFootnote')}
+            </AppText>
+          </View>
+        </ScrollView>
+      </View>
     </SafeAreaView>
   );
 }
@@ -183,133 +154,161 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: colors.primary,
   },
-  scroll: {
-    flex: 1,
-  },
-  content: {
-    alignSelf: 'center',
-    width: '100%',
-    maxWidth: 600,
-    paddingTop: spacing.xs,
-    gap: spacing.xl,
+  headerBackdrop: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    left: 0,
+    height: 280,
+    overflow: 'hidden',
   },
   header: {
-    paddingHorizontal: 0,
-    paddingVertical: 0,
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xl + spacing.xs,
   },
-  brandLockup: {
+  headerOrbLarge: {
+    position: 'absolute',
+    top: -110,
+    right: -70,
+    width: 230,
+    height: 230,
+    borderRadius: 115,
+    backgroundColor: '#15503E',
+  },
+  headerOrbSmall: {
+    position: 'absolute',
+    top: 76,
+    right: 44,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: 1,
+    borderColor: 'rgba(143,227,190,0.35)',
+  },
+  brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+    marginBottom: spacing.lg,
   },
   brandMark: {
-    width: 42,
-    height: 42,
+    width: 40,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.md,
     backgroundColor: colors.surface,
-    ...shadows.soft,
   },
   brandLogo: {
-    width: 30,
-    height: 30,
+    width: 28,
+    height: 28,
+  },
+  brandText: {
+    gap: 1,
   },
   brandName: {
+    fontSize: 18,
+    lineHeight: 22,
     fontWeight: '800',
-    letterSpacing: -0.6,
+    letterSpacing: -0.5,
   },
   brandCaption: {
-    marginTop: 1,
-    letterSpacing: 1.1,
+    fontSize: 10.5,
+    lineHeight: 14,
+    fontWeight: '700',
+    letterSpacing: 1.2,
   },
-  hero: {
-    marginTop: -spacing.xs,
-    padding: spacing.xl,
-    borderRadius: radii.xxl,
-    overflow: 'hidden',
-  },
-  heroOrbLarge: {
-    position: 'absolute',
-    top: -80,
-    right: -58,
-    width: 210,
-    height: 210,
-    borderRadius: 110,
-    backgroundColor: '#15503E',
-  },
-  heroOrbSmall: {
-    position: 'absolute',
-    right: 34,
-    bottom: 90,
-    width: 54,
-    height: 54,
-    borderWidth: 1,
-    borderColor: '#3C7561',
-    borderRadius: 27,
-  },
-  heroEyebrow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginBottom: spacing.md,
-  },
-  heroDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: colors.cta,
-  },
-  heroTitle: {
-    maxWidth: 320,
+  title: {
+    fontSize: 27,
+    lineHeight: 33,
+    fontWeight: '800',
     letterSpacing: -0.7,
+    maxWidth: 330,
   },
-  heroSubtitle: {
-    maxWidth: 320,
-    marginTop: spacing.sm,
+  subtitle: {
+    marginTop: spacing.xs,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '500',
   },
-  heroFooter: {
+  sheet: {
+    flex: 1,
+    overflow: 'hidden',
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    backgroundColor: '#F1F8F4',
+  },
+  content: {
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 520,
+    paddingTop: spacing.xl,
+    gap: spacing.lg,
+  },
+  roleList: {
+    gap: spacing.sm + 2,
+  },
+  roleCard: {
+    minHeight: 96,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    marginTop: spacing.lg,
-    paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#2E6653',
+    gap: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    ...shadows.soft,
   },
-  heroPill: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 5,
+  iconTile: {
+    width: 50,
+    height: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.md,
+  },
+  roleCopy: {
+    flex: 1,
+    gap: 3,
+  },
+  roleTitle: {
+    fontSize: 16.5,
+    lineHeight: 21,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+  },
+  roleDescription: {
+    fontSize: 12.5,
+    lineHeight: 17,
+    fontWeight: '500',
+  },
+  arrow: {
+    width: 34,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
     borderRadius: radii.pill,
-    backgroundColor: '#15503E',
+    backgroundColor: colors.primarySoft,
   },
-  sectionContent: {
-    gap: spacing.sm,
-  },
-  grid: {
-    gap: spacing.sm,
-  },
-  gridRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  gridCard: {
-    flex: 1,
-  },
-  gridFiller: {
-    flex: 1,
-  },
-  trustRow: {
+  tip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.sm,
-    paddingBottom: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radii.lg,
+    backgroundColor: 'rgba(255,255,255,0.75)',
+    borderWidth: 1,
+    borderColor: 'rgba(11,59,46,0.08)',
   },
-  trustIcon: {
+  tipIcon: {
     width: 30,
     height: 30,
     alignItems: 'center',
@@ -317,22 +316,8 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     backgroundColor: colors.successSoft,
   },
-  trustText: {
+  tipText: {
     flex: 1,
-  },
-  trustDots: {
-    flexDirection: 'row',
-  },
-  trustDot: {
-    width: 24,
-    height: 24,
-    borderWidth: 2,
-    borderColor: colors.background,
-    borderRadius: 12,
-    backgroundColor: colors.primaryMuted,
-  },
-  trustDotOverlap: {
-    marginLeft: -8,
-    backgroundColor: colors.ctaMuted,
+    fontWeight: '600',
   },
 });

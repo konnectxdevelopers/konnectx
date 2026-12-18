@@ -1,7 +1,8 @@
 import { useState } from 'react';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   AppButton,
@@ -16,6 +17,7 @@ import {
 } from '../../components/ui';
 import { nextRouteForUser, useAuth } from '../../auth/AuthProvider';
 import { useLocale } from '../../i18n/LocaleProvider';
+import { ROLE_ARTWORK_ASPECT, roleArtwork } from './roleArtwork';
 import useResponsive from '../../theme/useResponsive';
 import { colors, radii, shadows, spacing } from '../../theme/tokens';
 
@@ -42,6 +44,7 @@ export default function RoleLandingScreen({ role }) {
   const title = t(`roles.${role.slug}.title`);
   const description = t(`roles.${role.slug}.description`);
   const palette = roleColors[role.slug] || roleColors.customer;
+  const artwork = roleArtwork[role.slug];
   const features = t(`roles.${role.slug}.features`);
   const hasRole = session?.user?.selectedRole === role.slug;
 
@@ -93,8 +96,38 @@ export default function RoleLandingScreen({ role }) {
         overScrollMode="never"
         showsVerticalScrollIndicator={false}
       >
-        <AppCard padding="lg" variant="brand" style={styles.hero}>
-          <View style={styles.heroOrb} />
+        <View style={styles.hero}>
+          {artwork ? (
+            <View pointerEvents="none" style={styles.heroArtwork}>
+              <View
+                style={[
+                  styles.heroArtworkFrame,
+                  { aspectRatio: ROLE_ARTWORK_ASPECT },
+                ]}
+              >
+                <Image
+                  accessibilityIgnoresInvertColors
+                  fadeDuration={0}
+                  resizeMode="cover"
+                  source={artwork}
+                  style={styles.heroArtworkImage}
+                />
+              </View>
+              <LinearGradient
+                colors={[
+                  'rgba(6, 45, 35, 1)',
+                  'rgba(6, 45, 35, 0.94)',
+                  'rgba(6, 45, 35, 0.55)',
+                  'rgba(6, 45, 35, 0.08)',
+                ]}
+                locations={[0, 0.42, 0.8, 1]}
+                start={{ x: 0, y: 0.5 }}
+                end={{ x: 1, y: 0.5 }}
+                pointerEvents="none"
+                style={styles.heroScrim}
+              />
+            </View>
+          ) : null}
           <View style={styles.heroIntro}>
             <View style={[styles.heroIcon, { backgroundColor: palette.surface }]}>
               <AppIcon name={role.icon} size={32} color={palette.ink} />
@@ -108,7 +141,7 @@ export default function RoleLandingScreen({ role }) {
               </AppText>
             </View>
           </View>
-        </AppCard>
+        </View>
 
         <View style={styles.section}>
           <AppText variant="subtitle">{t('roles.whatYouCanDo')}</AppText>
@@ -140,7 +173,7 @@ export default function RoleLandingScreen({ role }) {
                 ? t(hasRole ? 'flow.roles.continue' : 'flow.roles.enable')
                 : t('roles.signupForRole', { role: title })
             }
-            variant="cta"
+            variant="primary"
           />
           <AppButton
             fullWidth
@@ -171,7 +204,7 @@ export default function RoleLandingScreen({ role }) {
                 });
               }}
               title={t('roles.signupForRole', { role: title })}
-              variant="cta"
+              variant="primary"
             />
             <AppButton
               fullWidth
@@ -209,15 +242,41 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
     borderRadius: radii.xxl,
     overflow: 'hidden',
+    padding: spacing.xl,
+    backgroundColor: colors.primary,
+    ...shadows.brand,
   },
-  heroOrb: {
+  heroArtwork: {
     position: 'absolute',
-    top: -70,
-    right: -40,
-    width: 180,
-    height: 180,
-    borderRadius: 90,
-    backgroundColor: '#15503E',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    borderRadius: radii.xxl,
+    overflow: 'hidden',
+  },
+  heroArtworkFrame: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    overflow: 'hidden',
+  },
+  heroArtworkImage: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
+  },
+  heroScrim: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
   },
   heroIcon: {
     width: 64,
@@ -234,6 +293,7 @@ const styles = StyleSheet.create({
   },
   heroCopy: {
     flex: 1,
+    maxWidth: '48%',
     gap: spacing.xs,
   },
   title: {

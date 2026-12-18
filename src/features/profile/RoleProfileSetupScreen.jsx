@@ -21,6 +21,7 @@ import {
   KeyboardAwareScrollView,
   InlineAlert,
   ProgressBar,
+  ScreenBackdrop,
   StepIndicator,
 } from '../../components/ui';
 import { useAuth } from '../../auth/AuthProvider';
@@ -307,7 +308,7 @@ export default function RoleProfileSetupScreen() {
       if (!sessionRef.current || !roleInfo) {
         if (active) {
           setLoading(false);
-          router.replace(sessionRef.current ? '/home' : '/welcome');
+          router.replace(sessionRef.current ? '/home' : '/');
         }
         return;
       }
@@ -572,6 +573,7 @@ export default function RoleProfileSetupScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <ScreenBackdrop source={require('../../../assets/loginsc.jpg')} />
       <StatusBar style="dark" />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -632,7 +634,7 @@ export default function RoleProfileSetupScreen() {
             <View style={styles.loading}>
               <AppIcon name="progress-clock" size={28} color={colors.primary} />
               <AppText color={colors.muted} variant="body">
-                Loading your saved profile…
+                Loading your saved profileâ€¦
               </AppText>
             </View>
           ) : (
@@ -738,7 +740,7 @@ export default function RoleProfileSetupScreen() {
               scaleTo={1}
               size="lg"
               title={stepIndex === steps.length - 1 ? 'Complete profile' : 'Continue'}
-              variant="cta"
+              variant="primary"
             />
           </View>
         ) : null}

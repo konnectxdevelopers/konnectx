@@ -20,7 +20,7 @@ export function formatProductPrice(price, currency = 'INR') {
   return `${symbol}${amount.toLocaleString('en-IN')}`;
 }
 
-export default function ProductCard({ product, onPress, horizontal = false }) {
+export default function ProductCard({ product, onPress, horizontal = false, actions = null }) {
   const [imageFailed, setImageFailed] = useState(false);
   const stock = stockLabel(product);
   const activeVariants = (product.variants || []).filter((v) => v.isActive !== false);
@@ -33,13 +33,14 @@ export default function ProductCard({ product, onPress, horizontal = false }) {
   const imageUri = !imageFailed && (product.coverImage || product.images?.[0] || null);
 
   return (
-    <AppPressable
-      accessibilityRole="button"
-      onPress={onPress}
-      scaleTo={0.985}
-      style={[styles.card, horizontal && styles.cardHorizontal]}
-    >
-      <View style={[styles.mediaWrap, horizontal && styles.mediaHorizontal]}>
+    <View style={styles.card}>
+      <AppPressable
+        accessibilityRole="button"
+        onPress={onPress}
+        scaleTo={0.985}
+        style={[styles.cardPress, horizontal && styles.cardHorizontal]}
+      >
+        <View style={[styles.mediaWrap, horizontal && styles.mediaHorizontal]}>
         {imageUri ? (
           <Image
             accessibilityLabel={product.name}
@@ -122,8 +123,10 @@ export default function ProductCard({ product, onPress, horizontal = false }) {
           </View>
           <AppIcon color={colors.subtle} name="chevron-right" size={17} />
         </View>
-      </View>
-    </AppPressable>
+        </View>
+      </AppPressable>
+      {actions ? <View style={styles.actionBar}>{actions}</View> : null}
+    </View>
   );
 }
 
@@ -136,9 +139,22 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     ...shadows.sm,
   },
+  cardPress: {
+    width: '100%',
+  },
   cardHorizontal: {
     flexDirection: 'row',
     alignItems: 'stretch',
+  },
+  actionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
+    backgroundColor: colors.surface,
   },
   mediaWrap: {
     position: 'relative',

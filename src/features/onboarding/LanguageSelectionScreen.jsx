@@ -14,6 +14,7 @@ import {
   AppPressable,
   AppText,
   InlineAlert,
+  ScreenBackdrop,
 } from '../../components/ui';
 import { useLocale } from '../../i18n/LocaleProvider';
 import useResponsive from '../../theme/useResponsive';
@@ -23,6 +24,7 @@ import { supportedLanguages } from '../../i18n/translations';
 export default function LanguageSelectionScreen() {
   const { language, setLanguage, t, loadError } = useLocale();
   const responsive = useResponsive();
+  const compactLayout = responsive.height < 760;
   const [selectedLanguage, setSelectedLanguage] = useState(language);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -55,7 +57,7 @@ export default function LanguageSelectionScreen() {
     setSaving(true);
     try {
       await setLanguage(selectedLanguage);
-      router.replace('/welcome');
+      router.replace('/');
     } catch {
       setError(t('language.saveError'));
     } finally {
@@ -65,19 +67,26 @@ export default function LanguageSelectionScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <ScreenBackdrop
+        resizeMode="cover"
+        source={require('../../../assets/loginsc.jpg')}
+        style={styles.backgroundImage}
+      />
       <StatusBar style="dark" />
       <ScrollView
         alwaysBounceVertical={false}
         bounces={false}
+        style={styles.scroll}
         contentContainerStyle={[
           styles.content,
+          compactLayout && styles.contentCompact,
           { paddingHorizontal: responsive.horizontalPadding },
         ]}
         keyboardShouldPersistTaps="handled"
         overScrollMode="never"
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.topBar}>
+        <View style={[styles.topBar, compactLayout && styles.topBarCompact]}>
           <View style={styles.brandLockup}>
             <View style={styles.brandMark}>
               <Image
@@ -99,8 +108,8 @@ export default function LanguageSelectionScreen() {
           </View>
         </View>
 
-        <View style={styles.heading}>
-          <View style={styles.headingIcon}>
+        <View style={[styles.heading, compactLayout && styles.headingCompact]}>
+          <View style={[styles.headingIcon, compactLayout && styles.headingIconCompact]}>
             <AppIcon name="translate" size={25} color={colors.primary} />
           </View>
           <AppText variant="h1" align="center" style={styles.title}>
@@ -122,7 +131,11 @@ export default function LanguageSelectionScreen() {
                 disabled={saving}
                 onPress={() => selectLanguage(option)}
                 scaleTo={0.985}
-                style={[styles.option, selected && styles.optionSelected]}
+                style={[
+                  styles.option,
+                  compactLayout && styles.optionCompact,
+                  selected && styles.optionSelected,
+                ]}
               >
                 <View style={[styles.languageCode, selected && styles.languageCodeSelected]}>
                   <AppText
@@ -151,7 +164,7 @@ export default function LanguageSelectionScreen() {
           })}
         </View>
 
-        <View style={styles.notice}>
+        <View style={[styles.notice, compactLayout && styles.noticeCompact]}>
           <View style={styles.noticeIcon}>
             <AppIcon name="shield-check-outline" size={19} color={colors.inverse} />
           </View>
@@ -166,7 +179,13 @@ export default function LanguageSelectionScreen() {
         {error ? <InlineAlert message={error} style={styles.alert} variant="error" /> : null}
       </ScrollView>
 
-      <View style={[styles.footer, { paddingHorizontal: responsive.horizontalPadding }]}>
+      <View
+        style={[
+          styles.footer,
+          compactLayout && styles.footerCompact,
+          { paddingHorizontal: responsive.horizontalPadding },
+        ]}
+      >
         <AppButton
           fullWidth
           iconRight="arrow-right"
@@ -174,7 +193,7 @@ export default function LanguageSelectionScreen() {
           onPress={continueToHome}
           size="lg"
           title={t('common.continue')}
-          variant="cta"
+          variant="primary"
         />
       </View>
     </SafeAreaView>
@@ -186,19 +205,31 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
+  backgroundImage: {
+    objectPosition: 'bottom',
+  },
+  scroll: {
+    flex: 1,
+  },
   content: {
     flexGrow: 1,
     alignSelf: 'center',
     width: '100%',
     maxWidth: 600,
     paddingTop: spacing.xs,
-    paddingBottom: spacing.lg,
+    paddingBottom: 96,
+  },
+  contentCompact: {
+    paddingBottom: 84,
   },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: spacing.xl,
+  },
+  topBarCompact: {
+    marginBottom: spacing.lg,
   },
   brandLockup: {
     flexDirection: 'row',
@@ -239,6 +270,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: spacing.xl,
   },
+  headingCompact: {
+    marginBottom: spacing.lg,
+  },
   headingIcon: {
     width: 60,
     height: 60,
@@ -247,6 +281,11 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
     borderRadius: radii.lg,
     backgroundColor: colors.primarySoft,
+  },
+  headingIconCompact: {
+    width: 48,
+    height: 48,
+    marginBottom: spacing.sm,
   },
   title: {
     maxWidth: 320,
@@ -269,6 +308,9 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radii.lg,
     backgroundColor: colors.surface,
+  },
+  optionCompact: {
+    minHeight: 66,
   },
   optionSelected: {
     borderColor: colors.primary,
@@ -316,6 +358,10 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     backgroundColor: colors.primary,
   },
+  noticeCompact: {
+    marginTop: spacing.md,
+    padding: spacing.sm,
+  },
   noticeIcon: {
     width: 34,
     height: 34,
@@ -332,10 +378,15 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
   },
   footer: {
-    paddingTop: spacing.md,
-    paddingBottom: spacing.xs,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.divider,
-    backgroundColor: colors.background,
+    position: 'absolute',
+    right: 0,
+    bottom: 72,
+    left: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
+    backgroundColor: 'transparent',
+  },
+  footerCompact: {
+    bottom: 56,
   },
 });

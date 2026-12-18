@@ -17,6 +17,7 @@ import {
   KeyboardAwareScrollView,
   IconButton,
   InlineAlert,
+  ScreenBackdrop,
   useKeyboardNavigation,
   useToast,
 } from '../../components/ui';
@@ -173,6 +174,7 @@ export default function OtpScreen() {
   if (!email) {
     return (
       <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
+        <ScreenBackdrop source={require('../../../assets/loginsc.jpg')} />
         <View style={styles.emptyWrap}>
           <AppIcon name="email-alert-outline" size={34} color={colors.muted} />
           <AppText variant="subtitle" align="center">
@@ -181,7 +183,7 @@ export default function OtpScreen() {
           <AppButton
             onPress={() => router.replace('/signup')}
             title={t('flow.otp.backToSignup')}
-            variant="cta"
+            variant="primary"
           />
         </View>
       </SafeAreaView>
@@ -190,6 +192,7 @@ export default function OtpScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <ScreenBackdrop source={require('../../../assets/loginsc.jpg')} />
       <StatusBar style="dark" />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -273,7 +276,7 @@ export default function OtpScreen() {
               size="lg"
               style={styles.submit}
               title={t('flow.otp.verify')}
-              variant="cta"
+              variant="primary"
             />
 
             <View style={styles.resendRow}>

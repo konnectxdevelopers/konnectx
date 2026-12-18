@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { router, useLocalSearchParams } from 'expo-router';
-import * as DocumentPicker from 'expo-document-picker';
 import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../auth/AuthProvider';
@@ -30,6 +29,7 @@ import {
   updateProjectRequest,
 } from '../services/marketplace/marketplaceService';
 import { uploadProjectAttachmentRequest } from '../services/profiles/roleProfileService';
+import { pickDocuments } from '../utils/documentPicker';
 import { colors, radii, spacing } from '../theme/tokens';
 import { todayDateOnly } from '../utils/dateOnly';
 
@@ -215,13 +215,12 @@ export default function ManageProjectsScreen() {
 
   const handlePickAttachments = async () => {
     try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
-        copyToCacheDirectory: true,
+      const assets = await pickDocuments({
+        types: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
         multiple: true,
       });
-      if (result.canceled || !result.assets?.length) return;
-      const next = [...projectAttachments, ...result.assets];
+      if (!assets.length) return;
+      const next = [...projectAttachments, ...assets];
       if (next.length + existingAttachments.length > 10) {
         setEditorError('Attach at most 10 files.');
         return;

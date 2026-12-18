@@ -18,6 +18,7 @@ import {
   KeyboardAwareScrollView,
   IconButton,
   InlineAlert,
+  ScreenBackdrop,
   useToast,
 } from '../../components/ui';
 import { nextRouteForUser, useAuth } from '../../auth/AuthProvider';
@@ -178,6 +179,7 @@ export default function AccountScreen({ mode }) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <ScreenBackdrop source={require('../../../assets/loginsc.jpg')} />
       <StatusBar style="dark" />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -199,7 +201,7 @@ export default function AccountScreen({ mode }) {
               <IconButton
                 accessibilityLabel={t('common.back')}
                 icon="arrow-left"
-                onPress={() => router.replace('/welcome')}
+                onPress={() => router.replace({ pathname: '/', params: { slide: '3' } })}
                 size="sm"
                 variant="surface"
               />
@@ -335,7 +337,7 @@ export default function AccountScreen({ mode }) {
               size="lg"
               style={styles.submitButton}
               title={t(isSignup ? 'home.createAccount' : 'auth.signIn')}
-              variant="cta"
+              variant="primary"
             />
 
             <View style={styles.switchRow}>
@@ -354,12 +356,6 @@ export default function AccountScreen({ mode }) {
             </View>
           </AppCard>
 
-          <View style={styles.trustRow}>
-            <AppIcon name="shield-lock-outline" size={16} color={colors.muted} />
-            <AppText variant="caption" color={colors.subtle}>
-              {t('flow.auth.otpNotice')}
-            </AppText>
-          </View>
         </KeyboardAwareScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -465,13 +461,5 @@ const styles = StyleSheet.create({
   },
   switchLink: {
     fontWeight: '700',
-  },
-  trustRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    marginTop: 'auto',
-    paddingTop: spacing.xl,
   },
 });

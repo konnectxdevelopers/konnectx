@@ -114,7 +114,7 @@ function itemMetadata(section, item, details) {
   ].filter(Boolean);
 }
 
-export default function MarketplaceListingCard({ item, type, onPress, compact = false }) {
+export default function MarketplaceListingCard({ item, type, onPress, compact = false, actions = null }) {
   const [imageFailed, setImageFailed] = useState(false);
   const section = SECTION_TYPES[type || item.listingType] || 'businesses';
   const details = item.details || {};
@@ -139,7 +139,7 @@ export default function MarketplaceListingCard({ item, type, onPress, compact = 
         reviewCount: details.reviewCount,
       }
       : item;
-    return <ServiceListingCard compact={compact} onPress={onPress} service={service} />;
+    return <ServiceListingCard actions={actions} compact={compact} onPress={onPress} service={service} />;
   }
   if (section === 'products' && !compact) {
     const product = item.listingType
@@ -152,7 +152,7 @@ export default function MarketplaceListingCard({ item, type, onPress, compact = 
         variants: Array.isArray(details.variants) ? details.variants : [],
       }
       : item;
-    return <ProductCard horizontal={compact} onPress={onPress} product={product} />;
+    return <ProductCard actions={actions} horizontal={compact} onPress={onPress} product={product} />;
   }
 
   const imageUri = firstImage(item);
@@ -220,12 +220,13 @@ export default function MarketplaceListingCard({ item, type, onPress, compact = 
   }
 
   return (
-    <AppPressable
-      accessibilityRole="button"
-      onPress={onPress}
-      scaleTo={0.99}
-      style={[styles.card, compact && styles.compactCard]}
-    >
+    <View style={[styles.card, compact && styles.compactCard]}>
+      <AppPressable
+        accessibilityRole="button"
+        onPress={onPress}
+        scaleTo={0.99}
+        style={styles.cardPress}
+      >
       <View style={[styles.media, compact && styles.compactMedia]}>
         {imageUri && !imageFailed ? (
           <Image
@@ -248,8 +249,8 @@ export default function MarketplaceListingCard({ item, type, onPress, compact = 
           </View>
         ) : null}
         <AppText numberOfLines={2} variant="subtitle">{title}</AppText>
-        {ownerName ? (
-          <AppText color={colors.primary} numberOfLines={1} variant="caption">{ownerName}</AppText>
+        {distinctOwnerName ? (
+          <AppText color={colors.primary} numberOfLines={1} variant="caption">{distinctOwnerName}</AppText>
         ) : null}
         {summary ? (
           <AppText color={colors.textSecondary} numberOfLines={2} variant="caption">{summary}</AppText>
@@ -265,21 +266,36 @@ export default function MarketplaceListingCard({ item, type, onPress, compact = 
         ) : null}
       </View>
       <AppIcon color={colors.subtle} name="chevron-right" size={18} />
-    </AppPressable>
+      </AppPressable>
+      {actions ? <View style={styles.actionBar}>{actions}</View> : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    padding: spacing.sm,
     borderRadius: radii.lg,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     backgroundColor: colors.surface,
+    overflow: 'hidden',
     ...shadows.sm,
+  },
+  cardPress: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.sm,
+  },
+  actionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
+    backgroundColor: colors.surface,
   },
   compactCard: {
     padding: 0,

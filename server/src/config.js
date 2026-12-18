@@ -26,9 +26,12 @@ export function getConfig() {
       .split(',')
       .map((origin) => origin.trim())
       .filter(Boolean),
+    // Signed media URLs are embedded in listing responses and rendered by the
+    // app long after the response was fetched. A 5-minute TTL made previously
+    // loaded photos start failing (403) mid-session, so default to 24 hours.
     uploadUrlTtlSeconds: Math.min(
-      Math.max(Number(process.env.UPLOAD_URL_TTL_SECONDS || 300), 60),
-      900
+      Math.max(Number(process.env.UPLOAD_URL_TTL_SECONDS || 86400), 60),
+      604800
     ),
     maxUploadBytes: Number(process.env.MAX_UPLOAD_BYTES || 25000000),
     moderation: {

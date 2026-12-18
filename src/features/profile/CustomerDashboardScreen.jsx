@@ -5,10 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '../../auth/AuthProvider';
 import {
   AppButton,
-  AppIcon,
-  AppInput,
-  AppModal,
-  AppPressable,
+  AppInput,  AppPressable,
   AppText,
   Badge,
   DateField,
@@ -16,7 +13,6 @@ import {
   LoadingState,
   SearchBar,
 } from '../../components/ui';
-import ContactPreferencePicker from '../../components/ui/ContactPreferencePicker';
 import MessageInteractionButton from '../../components/MessageInteractionButton';
 import {
   getCategoriesRequest,
@@ -29,16 +25,15 @@ import {
   listProjectsRequest,
   listProfessionalsRequest,
   listBusinessesRequest,
-  discoverListingsRequest,
-  getMarketplaceRecommendationsRequest,
   removeFavoriteRequest,
-  saveFavoriteRequest,
-  sendEnquiryRequest,
-} from '../../services/marketplace/marketplaceService';
+  saveFavoriteRequest,} from '../../services/marketplace/marketplaceService';
 import { colors, radii, shadows, spacing } from '../../theme/tokens';
 import ProductCard from '../marketplace/ProductCard';
 import ServiceListingCard from '../marketplace/ServiceListingCard';
 import MarketplaceListingCard from '../marketplace/MarketplaceListingCard';
+import OpportunityCard from '../marketplace/OpportunityCard';
+import HomeListingCard from '../marketplace/HomeListingCard';
+import AreaListingCard from '../marketplace/AreaListingCard';
 import {
   DashboardAccountTypeSwitcher,
   DashboardDetail,
@@ -50,7 +45,16 @@ import {
   DashboardProfileStatus,
   DashboardSection,
 } from './DashboardUi';
-import { dashboardAssets, dashboardArtworkForCategory } from './dashboardAssets';
+import { dashboardAssets } from './dashboardAssets';
+import { discoveryIconFor } from './discoveryIcons';
+import ExploreCategoryGrid from './ExploreCategoryGrid';
+import {
+  ExploreAreaSwitcher,
+  ExploreFilterPanel,
+  FilterChoice,
+  FilterChips,
+  FilterGroup,
+} from './ExploreFilters';
 
 const tabs = [
   { key: 'home', label: 'Home', icon: 'home-outline', activeIcon: 'home' },
@@ -68,6 +72,77 @@ const discoverySections = [
   { key: 'projects', label: 'Projects', icon: 'rocket-launch-outline' },
   { key: 'businesses', label: 'Shops', icon: 'storefront-outline' },
 ];
+
+// Area tabs shown at the top of the Explore tab.
+const exploreSections = [
+  { key: 'services', label: 'Services' },
+  { key: 'products', label: 'Shopping & Products' },
+  { key: 'professionals', label: 'Professionals' },
+  { key: 'jobs', label: 'Jobs & Employment' },
+  { key: 'projects', label: 'Freelance Projects' },
+  { key: 'businesses', label: 'Businesses & Shops' },
+];
+
+// Home preview sections for the five marketplace areas beyond Services.
+const homeAreaSections = [
+  {
+    key: 'products',
+    title: 'Shopping & Products',
+    subtitle: 'Great finds from local shops and sellers',
+    loadingMessage: 'Loading products...',
+    emptyTitle: 'No products yet',
+    icon: 'shopping-outline',
+    emptySubtitle: 'Published products from shops will appear here.',
+    itemType: 'product',
+    buildPath: (item) => `/product/${item.id}`,
+  },
+  {
+    key: 'professionals',
+    title: 'Professionals & Freelancers',
+    subtitle: 'Skilled pros ready to take on your work',
+    loadingMessage: 'Loading professionals...',
+    emptyTitle: 'No professionals yet',
+    icon: 'account-tie-outline',
+    emptySubtitle: 'Published professional profiles will appear here.',
+    itemType: 'professional',
+    buildPath: (item) => `/listing/${item.listingId || item.id}`,
+  },
+  {
+    key: 'jobs',
+    title: 'Jobs & Employment',
+    subtitle: 'Latest openings hiring right now',
+    loadingMessage: 'Loading jobs...',
+    emptyTitle: 'No jobs yet',
+    icon: 'briefcase-outline',
+    emptySubtitle: 'New job openings will appear here.',
+    itemType: 'job',
+    buildPath: (item) => `/job/${item.id}`,
+  },
+  {
+    key: 'projects',
+    title: 'Freelance Projects',
+    subtitle: 'Open projects looking for talent',
+    loadingMessage: 'Loading projects...',
+    emptyTitle: 'No projects yet',
+    icon: 'rocket-launch-outline',
+    emptySubtitle: 'New freelance projects will appear here.',
+    itemType: 'project',
+    buildPath: (item) => `/project/${item.id}`,
+  },
+  {
+    key: 'businesses',
+    title: 'Businesses & Shops',
+    subtitle: 'Discover local businesses near you',
+    loadingMessage: 'Loading businesses...',
+    emptyTitle: 'No businesses yet',
+    icon: 'storefront-outline',
+    emptySubtitle: 'Published business profiles will appear here.',
+    itemType: 'business',
+    buildPath: (item) => `/listing/${item.listingId || item.id}`,
+  },
+];
+
+const emptyHomeArea = { items: [], loading: true, error: null };
 
 const favoriteLabels = {
   service: 'Services',
@@ -90,32 +165,6 @@ function openFavorite(item) {
     return router.push(`/project/${id}`);
   }
   return router.push(`/listing/${id}`);
-}
-
-function formatJobSalary(job) {
-  if (!job || job.salaryUndisclosed || (job.salaryMin == null && job.salaryMax == null)) {
-    return 'Salary undisclosed';
-  }
-  const currency = job.currency === 'INR' ? '₹' : `${job.currency || 'INR'} `;
-  if (job.salaryMin != null && job.salaryMax != null) {
-    return `${currency}${Number(job.salaryMin).toLocaleString()} - ${currency}${Number(job.salaryMax).toLocaleString()}`;
-  }
-  return job.salaryMin != null
-    ? `From ${currency}${Number(job.salaryMin).toLocaleString()}`
-    : `Up to ${currency}${Number(job.salaryMax).toLocaleString()}`;
-}
-
-function marketplaceDetailPath(item) {
-  const entityId = item.entityId || item.id;
-  const paths = {
-    service: '/service/',
-    product: '/product/',
-    job: '/job/',
-    freelance_project: '/project/',
-  };
-  return paths[item.listingType]
-    ? `${paths[item.listingType]}${entityId}`
-    : `/listing/${item.id}`;
 }
 
 export default function CustomerDashboardScreen({
@@ -155,6 +204,7 @@ export default function CustomerDashboardScreen({
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [activeSection, setActiveSection] = useState('services');
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [discoveryResult, setDiscoveryResult] = useState({
     loading: false,
     loadingMore: false,
@@ -209,20 +259,20 @@ export default function CustomerDashboardScreen({
     sort: 'newest',
   });
   const [businessFilters, setBusinessFilters] = useState({});
-  const [homeDiscovery, setHomeDiscovery] = useState({
-    items: [],
-    loading: true,
-    error: null,
-  });
-  const [homeRecommendations, setHomeRecommendations] = useState({
-    items: [],
-    loading: true,
-    error: null,
-  });
+  const [homeAreas, setHomeAreas] = useState(() => ({
+    products: emptyHomeArea,
+    professionals: emptyHomeArea,
+    jobs: emptyHomeArea,
+    projects: emptyHomeArea,
+    businesses: emptyHomeArea,
+  }));
   const [myApplications, setMyApplications] = useState([]);
   const [myApplicationsLoading, setMyApplicationsLoading] = useState(false);
   const [myApplicationsError, setMyApplicationsError] = useState(null);
   const [productTree, setProductTree] = useState([]);
+  const [marketplaceCategoryTrees, setMarketplaceCategoryTrees] = useState([]);
+  const [areaCategoriesLoading, setAreaCategoriesLoading] = useState(true);
+  const [areaCategoryError, setAreaCategoryError] = useState(null);
   const [prodCategoryId, setProdCategoryId] = useState('');
   const [prodSubcategoryId, setProdSubcategoryId] = useState('');
   const [prodBrand, setProdBrand] = useState('');
@@ -247,11 +297,6 @@ export default function CustomerDashboardScreen({
   const [favoritePagination, setFavoritePagination] = useState(null);
   const [favoritesLoadingMore, setFavoritesLoadingMore] = useState(false);
   const [favoriteError, setFavoriteError] = useState(null);
-  const [enquiryTarget, setEnquiryTarget] = useState(null);
-  const [enquiryMessage, setEnquiryMessage] = useState('');
-  const [contactPreference, setContactPreference] = useState('in_app');
-  const [enquirySaving, setEnquirySaving] = useState(false);
-  const [enquiryError, setEnquiryError] = useState(null);
 
   useEffect(() => {
     if (!isFocused || !session?.token) return undefined;
@@ -310,61 +355,9 @@ export default function CustomerDashboardScreen({
     }
   };
 
-  const submitEnquiry = async () => {
-    if (!enquiryTarget || !enquiryMessage.trim()) {
-      setEnquiryError('Write a message before sending.');
-      return;
-    }
-    setEnquirySaving(true);
-    setEnquiryError(null);
-    try {
-      await sendEnquiryRequest(
-        session,
-        enquiryTarget.type,
-        enquiryTarget.id,
-        enquiryMessage.trim(),
-        contactPreference
-      );
-      setEnquiryTarget(null);
-      setEnquiryMessage('');
-      setContactPreference('in_app');
-    } catch (requestError) {
-      setEnquiryError(requestError?.message || 'Could not send this enquiry.');
-    } finally {
-      setEnquirySaving(false);
-    }
-  };
-
-  const renderListingActions = (type, id) => {
-    const isSaved = favorites.some((item) => item.type === type && item.id === id);
-    return (
-      <View style={styles.listingActions}>
-        <AppButton
-          onPress={() => toggleFavorite(type, id)}
-          size="sm"
-          title={isSaved ? 'Saved' : 'Save'}
-          variant={isSaved ? 'secondary' : 'outline'}
-        />
-        {type === 'job' ? (
-          <AppButton
-            onPress={() => router.push(`/job/${id}`)}
-            size="sm"
-            title="Apply"
-          />
-        ) : (
-          <AppButton
-            onPress={() => {
-              setEnquiryTarget({ type, id });
-              setEnquiryError(null);
-              setContactPreference('in_app');
-            }}
-            size="sm"
-            title="Enquire"
-          />
-        )}
-      </View>
-    );
-  };
+  useEffect(() => {
+    setFiltersOpen(false);
+  }, [activeSection]);
 
   useEffect(() => {
     let active = true;
@@ -388,14 +381,29 @@ export default function CustomerDashboardScreen({
 
   useEffect(() => {
     let active = true;
-    getMarketplaceCategoryTreeRequest('product')
-      .then((res) => {
+    setAreaCategoriesLoading(true);
+    const loadTree = (section) => getMarketplaceCategoryTreeRequest(section)
+      .then((res) => ({ res }))
+      .catch((err) => ({ err }));
+    Promise.all([loadTree(), loadTree('product')])
+      .then(([allTree, productResult]) => {
         if (!active) return;
-        const tree = res.tree || [];
-        const root = tree.find((n) => n.listingType === 'product' || n.slug === 'shopping-products');
-        setProductTree(root?.children?.length ? root.children : tree.filter((n) => n.listingType === 'product'));
+        if (allTree.res) setMarketplaceCategoryTrees(allTree.res.tree || []);
+        if (productResult.res) {
+          const tree = productResult.res.tree || [];
+          const root = tree.find((n) => n.listingType === 'product' || n.slug === 'shopping-products');
+          setProductTree(
+            root?.children?.length ? root.children : tree.filter((n) => n.listingType === 'product')
+          );
+        }
+        const requestError = allTree.err || productResult.err;
+        setAreaCategoryError(
+          requestError ? requestError.message || 'Could not load marketplace categories.' : null
+        );
       })
-      .catch(() => {});
+      .finally(() => {
+        if (active) setAreaCategoriesLoading(false);
+      });
     return () => {
       active = false;
     };
@@ -514,57 +522,46 @@ export default function CustomerDashboardScreen({
   useEffect(() => {
     if (activeTab !== 'home') return undefined;
     let active = true;
-    setHomeDiscovery((current) => ({ ...current, loading: true, error: null }));
-    discoverListingsRequest({ page: 1, limit: 8 })
-      .then((response) => {
-        if (active) {
-          setHomeDiscovery({
-            items: response.listings || [],
-            loading: false,
-            error: null,
-          });
-        }
-      })
-      .catch((requestError) => {
-        if (active) {
-          setHomeDiscovery((current) => ({
+    setHomeAreas((current) => {
+      const next = {};
+      for (const key of Object.keys(current)) {
+        next[key] = { ...current[key], loading: true, error: null };
+      }
+      return next;
+    });
+    const requests = [
+      ['products', () => listProductsRequest({ page: 1, limit: 6 }), (r) => r.items || r.products || []],
+      ['professionals', () => listProfessionalsRequest({ page: 1, limit: 6 }), (r) => r.professionals || r.items || []],
+      ['jobs', () => listJobsRequest({ page: 1, limit: 6 }), (r) => r.jobs || r.items || []],
+      ['projects', () => listProjectsRequest({ page: 1, limit: 6 }), (r) => r.projects || r.items || []],
+      ['businesses', () => listBusinessesRequest({ page: 1, limit: 6 }), (r) => r.businesses || r.items || []],
+    ];
+    requests.forEach(([key, request, pickItems]) => {
+      Promise.resolve()
+        .then(request)
+        .then((response) => {
+          if (!active) return;
+          setHomeAreas((current) => ({
             ...current,
-            loading: false,
-            error: requestError?.message || 'Could not load recent marketplace listings.',
+            [key]: { items: pickItems(response || {}), loading: false, error: null },
           }));
-        }
-      });
+        })
+        .catch((requestError) => {
+          if (!active) return;
+          setHomeAreas((current) => ({
+            ...current,
+            [key]: {
+              items: [],
+              loading: false,
+              error: requestError?.message || 'Could not load listings.',
+            },
+          }));
+        });
+    });
     return () => {
       active = false;
     };
   }, [activeTab, refreshKey]);
-
-  useEffect(() => {
-    if (activeTab !== 'home') return undefined;
-    let active = true;
-    getMarketplaceRecommendationsRequest(session, { location: location || undefined, limit: 8 })
-      .then((response) => {
-        if (active) {
-          setHomeRecommendations({
-            items: response.items || [],
-            loading: false,
-            error: null,
-          });
-        }
-      })
-      .catch((requestError) => {
-        if (active) {
-          setHomeRecommendations((current) => ({
-            ...current,
-            loading: false,
-            error: requestError?.message || 'Could not load recommendations.',
-          }));
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [activeTab, location, refreshKey, session]);
 
   useEffect(() => {
     if (activeSection === 'services' || activeSection === 'products') return;
@@ -828,6 +825,18 @@ export default function CustomerDashboardScreen({
   const activeJobCategory = jobCategories.find((category) =>
     category.id === jobFilterValues.categoryId
   );
+  const professionalCategoryRoot = marketplaceCategoryTrees.find((category) =>
+    category.listingType === 'professional' || category.slug === 'professionals-freelancers'
+  );
+  const professionalCategories = professionalCategoryRoot?.children?.length
+    ? professionalCategoryRoot.children
+    : marketplaceCategoryTrees.filter((category) => category.listingType === 'professional');
+  const businessCategoryRoot = marketplaceCategoryTrees.find((category) =>
+    category.listingType === 'business' || category.slug === 'businesses-shops'
+  );
+  const businessCategories = businessCategoryRoot?.children?.length
+    ? businessCategoryRoot.children
+    : marketplaceCategoryTrees.filter((category) => category.listingType === 'business');
   const editProfile = () => router.push('/role-profile/customer');
 
   const submitSearch = () => setSubmittedSearch(searchText.trim());
@@ -862,12 +871,54 @@ export default function CustomerDashboardScreen({
       setLoadingMore(false);
     }
   };
-  const openCategory = (category) => {
-    setActiveCategoryId(category.id);
+  const filtersFromValues = (values) =>
+    Object.fromEntries(Object.entries(values).filter(([, value]) => value !== ''));
+
+  const selectServiceCategory = (category) => {
+    setActiveCategoryId(category?.id || '');
     setActiveSubcategoryId('');
-    setSubmittedSearch('');
-    setSearchText('');
-    setActiveTab('explore');
+  };
+
+  const selectProductCategory = (category) => {
+    setProdCategoryId(category?.id || '');
+    setProdSubcategoryId('');
+    setProdBrand('');
+    setProdSize('');
+    setProdColor('');
+    setProdAttributeFilters({});
+    setProdCondition('');
+  };
+
+  const selectProfessionalCategory = (category) => {
+    const next = { ...professionalFilterValues, category: category?.name || '' };
+    setProfessionalFilterValues(next);
+    setProfessionalFilters(filtersFromValues(next));
+  };
+
+  const selectBusinessCategory = (category) => {
+    const next = { ...businessFilterValues, category: category?.name || '' };
+    setBusinessFilterValues(next);
+    setBusinessFilters(filtersFromValues(next));
+  };
+
+  const selectJobCategory = (category) => {
+    const next = {
+      ...jobFilterValues,
+      categoryId: category?.id || '',
+      subcategoryId: '',
+    };
+    setJobFilterValues(next);
+    setJobFilters(filtersFromValues(next));
+  };
+
+  const selectProjectCategory = (category) => {
+    const next = {
+      ...projectFilterValues,
+      categoryId: category?.id || '',
+      subcategoryId: '',
+    };
+    setProjectFilterValues(next);
+    setProjectFilters(filtersFromValues(next));
   };
 
   const renderSearch = () => (
@@ -890,643 +941,822 @@ export default function CustomerDashboardScreen({
     />
   );
 
-  const renderJobFilters = () => (
-    <View style={styles.jobFilters}>
-      {jobCategoryError ? <InlineAlert message={jobCategoryError} variant="error" /> : null}
-      <AppText variant="label" color={colors.text}>Category</AppText>
-      <ScrollView contentContainerStyle={styles.filterRail} horizontal showsHorizontalScrollIndicator={false}>
-        <AppPressable
-          onPress={() => setJobFilterValues((current) => ({ ...current, categoryId: '', subcategoryId: '' }))}
-          style={[styles.filterChip, !jobFilterValues.categoryId && styles.filterChipActive]}
-        >
-          <AppText variant="caption" color={!jobFilterValues.categoryId ? colors.inverse : colors.textSecondary}>
-            All categories
-          </AppText>
-        </AppPressable>
-        {jobCategories.map((category) => (
-          <AppPressable
-            key={category.id}
-            onPress={() => setJobFilterValues((current) => ({
-              ...current,
-              categoryId: category.id,
-              subcategoryId: '',
-            }))}
-            style={[styles.filterChip, jobFilterValues.categoryId === category.id && styles.filterChipActive]}
-          >
-            <AppText
-              variant="caption"
-              color={jobFilterValues.categoryId === category.id ? colors.inverse : colors.textSecondary}
-            >
-              {category.name}
-            </AppText>
-          </AppPressable>
-        ))}
-      </ScrollView>
+  const toOptions = (pairs) => pairs.map(([value, label]) => ({ value, label }));
 
-      {activeJobCategory?.children?.length ? (
-        <ScrollView contentContainerStyle={styles.filterRail} horizontal showsHorizontalScrollIndicator={false}>
-          <AppPressable
-            onPress={() => setJobFilterValues((current) => ({ ...current, subcategoryId: '' }))}
-            style={[styles.filterChip, !jobFilterValues.subcategoryId && styles.filterChipActive]}
-          >
-            <AppText variant="caption" color={!jobFilterValues.subcategoryId ? colors.inverse : colors.textSecondary}>
-              All {activeJobCategory.name}
-            </AppText>
-          </AppPressable>
-          {activeJobCategory.children.map((subcategory) => (
-            <AppPressable
-              key={subcategory.id}
-              onPress={() => setJobFilterValues((current) => ({ ...current, subcategoryId: subcategory.id }))}
-              style={[styles.filterChip, jobFilterValues.subcategoryId === subcategory.id && styles.filterChipActive]}
-            >
-              <AppText
-                variant="caption"
-                color={jobFilterValues.subcategoryId === subcategory.id ? colors.inverse : colors.textSecondary}
-              >
-                {subcategory.name}
-              </AppText>
-            </AppPressable>
-          ))}
-        </ScrollView>
-      ) : null}
+  const renderSubcategoryRail = (label, items, value, onChange) => {
+    if (!items?.length) return null;
+    return (
+      <FilterChips
+        onChange={onChange}
+        options={[
+          { value: '', label: `All ${label}` },
+          ...items.map((item) => ({ value: item.id, label: item.name })),
+        ]}
+        value={value}
+      />
+    );
+  };
 
-      <AppText variant="label" color={colors.text}>Employment Type</AppText>
-      <View style={styles.filterRow}>
-        {[
-          ['', 'Any'],
-          ['full-time', 'Full-time'],
-          ['part-time', 'Part-time'],
-          ['contract', 'Contract'],
-          ['temporary', 'Temporary'],
-          ['internship', 'Internship'],
-        ].map(([value, label]) => (
-          <AppPressable
-            key={`employment-${value || 'any'}`}
-            onPress={() => setJobFilterValues((current) => ({ ...current, employmentType: value }))}
-            style={[styles.filterChip, jobFilterValues.employmentType === value && styles.filterChipActive]}
-          >
-            <AppText
-              variant="caption"
-              color={jobFilterValues.employmentType === value ? colors.inverse : colors.textSecondary}
-            >
-              {label}
-            </AppText>
-          </AppPressable>
-        ))}
-      </View>
+  const applyJobValues = (next) => {
+    setJobFilterValues(next);
+    setJobFilters(filtersFromValues(next));
+  };
 
-      <AppText variant="label" color={colors.text}>Work Mode</AppText>
-      <View style={styles.filterRow}>
-        {[
-          ['', 'Any'],
-          ['on-site', 'On-site'],
-          ['remote', 'Remote'],
-          ['hybrid', 'Hybrid'],
-        ].map(([value, label]) => (
-          <AppPressable
-            key={`mode-${value || 'any'}`}
-            onPress={() => setJobFilterValues((current) => ({ ...current, workMode: value }))}
-            style={[styles.filterChip, jobFilterValues.workMode === value && styles.filterChipActive]}
-          >
-            <AppText
-              variant="caption"
-              color={jobFilterValues.workMode === value ? colors.inverse : colors.textSecondary}
-            >
-              {label}
-            </AppText>
-          </AppPressable>
-        ))}
-      </View>
+  const clearJobFilters = () => {
+    const cleared = { ...jobFilterValues };
+    Object.keys(cleared).forEach((key) => {
+      cleared[key] = key === 'sort' ? 'newest' : '';
+    });
+    setJobFilterValues(cleared);
+    setJobFilters({});
+    setSubmittedSearch('');
+    setSearchText('');
+  };
 
-      <AppInput
-        label="Location"
-        onChangeText={(value) => setJobFilterValues((current) => ({ ...current, location: value }))}
-        placeholder="City, state, or country"
-        value={jobFilterValues.location}
-      />
-      <View style={styles.priceRange}>
-        <AppInput
-          style={styles.flexInput}
-          keyboardType="number-pad"
-          label="Max required experience (years)"
-          onChangeText={(value) => setJobFilterValues((current) => ({ ...current, experienceMax: value }))}
-          value={jobFilterValues.experienceMax}
-        />
-      </View>
-      <View style={styles.priceRange}>
-        <AppInput
-          style={styles.flexInput}
-          keyboardType="number-pad"
-          label="Minimum salary"
-          onChangeText={(value) => setJobFilterValues((current) => ({ ...current, minSalary: value }))}
-          value={jobFilterValues.minSalary}
-        />
-        <AppInput
-          style={styles.flexInput}
-          keyboardType="number-pad"
-          label="Maximum salary"
-          onChangeText={(value) => setJobFilterValues((current) => ({ ...current, maxSalary: value }))}
-          value={jobFilterValues.maxSalary}
-        />
-      </View>
-      <AppInput
-        label="Skills (comma separated)"
-        onChangeText={(value) => setJobFilterValues((current) => ({ ...current, skills: value }))}
-        value={jobFilterValues.skills}
-      />
-      <AppInput
-        label="Education / qualification"
-        onChangeText={(value) => setJobFilterValues((current) => ({ ...current, education: value }))}
-        value={jobFilterValues.education}
-      />
-      <AppText variant="label" color={colors.text}>Posted</AppText>
-      <View style={styles.filterRow}>
-        {[
-          ['', 'Any time'],
-          ['24h', '24 hours'],
-          ['7d', '7 days'],
-          ['30d', '30 days'],
-        ].map(([value, label]) => (
-          <AppPressable
-            key={`posted-${value || 'any'}`}
-            onPress={() => setJobFilterValues((current) => ({ ...current, postedWithin: value }))}
-            style={[styles.filterChip, jobFilterValues.postedWithin === value && styles.filterChipActive]}
-          >
-            <AppText
-              variant="caption"
-              color={jobFilterValues.postedWithin === value ? colors.inverse : colors.textSecondary}
-            >
-              {label}
-            </AppText>
-          </AppPressable>
-        ))}
-      </View>
-      <AppText variant="label" color={colors.text}>Sort</AppText>
-      <View style={styles.filterRow}>
-        {[
-          ['newest', 'Newest'],
-          ['salary_desc', 'Salary: high to low'],
-          ['salary_asc', 'Salary: low to high'],
-        ].map(([value, label]) => (
-          <AppPressable
-            key={`sort-${value}`}
-            onPress={() => setJobFilterValues((current) => ({ ...current, sort: value }))}
-            style={[styles.filterChip, jobFilterValues.sort === value && styles.filterChipActive]}
-          >
-            <AppText
-              variant="caption"
-              color={jobFilterValues.sort === value ? colors.inverse : colors.textSecondary}
-            >
-              {label}
-            </AppText>
-          </AppPressable>
-        ))}
-      </View>
-      <View style={styles.jobFilterActions}>
-        <AppButton
-          containerStyle={styles.flexInput}
-          onPress={() => setJobFilters(Object.fromEntries(
-            Object.entries(jobFilterValues).filter(([, value]) => value !== '')
-          ))}
-          title="Apply Filters"
-        />
-        <AppButton
-          containerStyle={styles.flexInput}
-          onPress={() => {
-            const cleared = { ...jobFilterValues };
-            Object.keys(cleared).forEach((key) => {
-              cleared[key] = key === 'sort' ? 'newest' : '';
-            });
-            setJobFilterValues(cleared);
-            setJobFilters({});
-            setSubmittedSearch('');
-            setSearchText('');
-          }}
-          title="Clear"
-          variant="outline"
-        />
-      </View>
-    </View>
-  );
+  const renderJobFilters = () => {
+    const activeCount = Object.entries(jobFilterValues).filter(
+      ([key, value]) => key !== 'sort' && value !== ''
+    ).length;
+    return (
+      <ExploreFilterPanel
+        activeCount={activeCount}
+        onApply={() => {
+          setJobFilters(filtersFromValues(jobFilterValues));
+          setFiltersOpen(false);
+        }}
+        onClear={clearJobFilters}
+        onToggle={() => setFiltersOpen((value) => !value)}
+        open={filtersOpen}
+      >
+        {jobCategoryError ? <InlineAlert message={jobCategoryError} variant="error" /> : null}
 
-  const renderProjectFilters = () => (
-    <View style={styles.jobFilters}>
-      {projectCategoryError ? <InlineAlert message={projectCategoryError} variant="error" /> : null}
-      <AppText variant="label" color={colors.text}>Category</AppText>
-      <ScrollView contentContainerStyle={styles.filterRail} horizontal showsHorizontalScrollIndicator={false}>
-        <AppPressable
-          onPress={() => setProjectFilterValues((current) => ({ ...current, categoryId: '', subcategoryId: '' }))}
-          style={[styles.filterChip, !projectFilterValues.categoryId && styles.filterChipActive]}
-        >
-          <AppText variant="caption" color={!projectFilterValues.categoryId ? colors.inverse : colors.textSecondary}>
-            All categories
-          </AppText>
-        </AppPressable>
-        {projectCategories.map((category) => (
-          <AppPressable
-            key={category.id}
-            onPress={() => setProjectFilterValues((current) => ({
-              ...current,
-              categoryId: category.id,
-              subcategoryId: '',
-            }))}
-            style={[styles.filterChip, projectFilterValues.categoryId === category.id && styles.filterChipActive]}
-          >
-            <AppText
-              variant="caption"
-              color={projectFilterValues.categoryId === category.id ? colors.inverse : colors.textSecondary}
-            >
-              {category.name}
-            </AppText>
-          </AppPressable>
-        ))}
-      </ScrollView>
-      {activeProjectCategory?.children?.length ? (
-        <ScrollView contentContainerStyle={styles.filterRail} horizontal showsHorizontalScrollIndicator={false}>
-          <AppPressable
-            onPress={() => setProjectFilterValues((current) => ({ ...current, subcategoryId: '' }))}
-            style={[styles.filterChip, !projectFilterValues.subcategoryId && styles.filterChipActive]}
-          >
-            <AppText
-              variant="caption"
-              color={!projectFilterValues.subcategoryId ? colors.inverse : colors.textSecondary}
-            >
-              All subcategories
-            </AppText>
-          </AppPressable>
-          {activeProjectCategory.children.map((subcategory) => (
-            <AppPressable
-              key={subcategory.id}
-              onPress={() => setProjectFilterValues((current) => ({ ...current, subcategoryId: subcategory.id }))}
-              style={[styles.filterChip, projectFilterValues.subcategoryId === subcategory.id && styles.filterChipActive]}
-            >
-              <AppText
-                variant="caption"
-                color={projectFilterValues.subcategoryId === subcategory.id ? colors.inverse : colors.textSecondary}
-              >
-                {subcategory.name}
-              </AppText>
-            </AppPressable>
-          ))}
-        </ScrollView>
-      ) : null}
-      <View style={styles.priceRange}>
-        <AppInput
-          style={styles.flexInput}
-          keyboardType="decimal-pad"
-          label="Minimum budget"
-          onChangeText={(value) => setProjectFilterValues((current) => ({ ...current, minBudget: value }))}
-          value={projectFilterValues.minBudget}
-        />
-        <AppInput
-          style={styles.flexInput}
-          keyboardType="decimal-pad"
-          label="Maximum budget"
-          onChangeText={(value) => setProjectFilterValues((current) => ({ ...current, maxBudget: value }))}
-          value={projectFilterValues.maxBudget}
-        />
-      </View>
-      <DateField
-        label="Project deadline by"
-        onChange={(value) => setProjectFilterValues((current) => ({ ...current, deadline: value }))}
-        value={projectFilterValues.deadline}
-      />
-      <AppInput
-        label="Location"
-        onChangeText={(value) => setProjectFilterValues((current) => ({ ...current, location: value }))}
-        placeholder="City or region"
-        value={projectFilterValues.location}
-      />
-      <AppText variant="label" color={colors.text}>Work mode</AppText>
-      <View style={styles.filterRow}>
-        {[
-          ['', 'Any'],
-          ['remote', 'Remote'],
-          ['on-site', 'On-site'],
-          ['hybrid', 'Hybrid'],
-        ].map(([value, label]) => (
-          <AppPressable
-            key={`project-mode-${value || 'any'}`}
-            onPress={() => setProjectFilterValues((current) => ({ ...current, workMode: value }))}
-            style={[styles.filterChip, projectFilterValues.workMode === value && styles.filterChipActive]}
-          >
-            <AppText
-              variant="caption"
-              color={projectFilterValues.workMode === value ? colors.inverse : colors.textSecondary}
-            >
-              {label}
-            </AppText>
-          </AppPressable>
-        ))}
-      </View>
-      <AppInput
-        label="Skills (comma separated)"
-        onChangeText={(value) => setProjectFilterValues((current) => ({ ...current, skills: value }))}
-        value={projectFilterValues.skills}
-      />
-      <View style={styles.filterRow}>
-        {[
-          ['newest', 'Newest'],
-          ['budget_asc', 'Lowest budget'],
-          ['budget_desc', 'Highest budget'],
-        ].map(([value, label]) => (
-          <AppPressable
-            key={`project-sort-${value}`}
-            onPress={() => setProjectFilterValues((current) => ({ ...current, sort: value }))}
-            style={[styles.filterChip, projectFilterValues.sort === value && styles.filterChipActive]}
-          >
-            <AppText
-              color={projectFilterValues.sort === value ? colors.inverse : colors.textSecondary}
-              variant="caption"
-            >
-              {label}
-            </AppText>
-          </AppPressable>
-        ))}
-      </View>
-      <View style={styles.jobFilterActions}>
-        <AppButton
-          containerStyle={styles.flexInput}
-          onPress={() => setProjectFilters(Object.fromEntries(
-            Object.entries(projectFilterValues).filter(([, value]) => value !== '')
-          ))}
-          title="Apply Filters"
-        />
-        <AppButton
-          containerStyle={styles.flexInput}
-          onPress={() => {
-            const cleared = { ...projectFilterValues };
-            Object.keys(cleared).forEach((key) => { cleared[key] = key === 'sort' ? 'newest' : ''; });
-            setProjectFilterValues(cleared);
-            setProjectFilters({});
-          }}
-          title="Clear"
-          variant="outline"
-        />
-      </View>
-    </View>
-  );
+        <FilterGroup label="Employment type">
+          <FilterChips
+            onChange={(value) => applyJobValues({ ...jobFilterValues, employmentType: value })}
+            options={toOptions([
+              ['', 'Any'],
+              ['full-time', 'Full-time'],
+              ['part-time', 'Part-time'],
+              ['contract', 'Contract'],
+              ['temporary', 'Temporary'],
+              ['internship', 'Internship'],
+            ])}
+            value={jobFilterValues.employmentType}
+            wrap
+          />
+        </FilterGroup>
 
-  const renderProfessionalFilters = () => (
-    <View style={styles.jobFilters}>
-      <AppInput
-        label="Category"
-        onChangeText={(value) => setProfessionalFilterValues((current) => ({ ...current, category: value }))}
-        placeholder="e.g. Design"
-        value={professionalFilterValues.category}
-      />
-      <AppInput
-        label="Skill"
-        onChangeText={(value) => setProfessionalFilterValues((current) => ({ ...current, skill: value }))}
-        placeholder="e.g. Figma"
-        value={professionalFilterValues.skill}
-      />
-      <AppInput
-        label="Location"
-        onChangeText={(value) => setProfessionalFilterValues((current) => ({ ...current, location: value }))}
-        placeholder="City or region"
-        value={professionalFilterValues.location}
-      />
-      <View style={styles.priceRange}>
-        <AppInput
-          containerStyle={styles.flexInput}
-          keyboardType="number-pad"
-          label="Minimum experience (years)"
-          onChangeText={(value) => setProfessionalFilterValues((current) => ({ ...current, minExperience: value }))}
-          value={professionalFilterValues.minExperience}
-        />
-        <AppInput
-          containerStyle={styles.flexInput}
-          keyboardType="number-pad"
-          label="Maximum experience (years)"
-          onChangeText={(value) => setProfessionalFilterValues((current) => ({ ...current, maxExperience: value }))}
-          value={professionalFilterValues.maxExperience}
-        />
-      </View>
-      <View style={styles.filterRow}>
-        {[
-          ['newest', 'Newest'],
-          ['name_asc', 'Name A–Z'],
-          ['experience_desc', 'Most experienced'],
-        ].map(([value, label]) => (
-          <AppPressable
-            key={`professional-sort-${value}`}
-            onPress={() => setProfessionalFilterValues((current) => ({ ...current, sort: value }))}
-            style={[styles.filterChip, professionalFilterValues.sort === value && styles.filterChipActive]}
-          >
-            <AppText
-              color={professionalFilterValues.sort === value ? colors.inverse : colors.textSecondary}
-              variant="caption"
-            >
-              {label}
-            </AppText>
-          </AppPressable>
-        ))}
-      </View>
-      <View style={styles.jobFilterActions}>
-        <AppButton
-          containerStyle={styles.flexInput}
-          onPress={() => setProfessionalFilters(Object.fromEntries(
-            Object.entries(professionalFilterValues).filter(([, value]) => value !== '')
-          ))}
-          title="Apply Filters"
-        />
-        <AppButton
-          containerStyle={styles.flexInput}
-          onPress={() => {
-            const cleared = { category: '', skill: '', location: '', minExperience: '', maxExperience: '', sort: 'newest' };
-            setProfessionalFilterValues(cleared);
-            setProfessionalFilters({});
-          }}
-          title="Clear"
-          variant="outline"
-        />
-      </View>
-    </View>
-  );
+        <FilterGroup label="Work mode">
+          <FilterChips
+            onChange={(value) => applyJobValues({ ...jobFilterValues, workMode: value })}
+            options={toOptions([
+              ['', 'Any'],
+              ['on-site', 'On-site'],
+              ['remote', 'Remote'],
+              ['hybrid', 'Hybrid'],
+            ])}
+            value={jobFilterValues.workMode}
+            wrap
+          />
+        </FilterGroup>
 
-  const renderBusinessFilters = () => (
-    <View style={styles.jobFilters}>
-      <AppInput
-        label="Category"
-        onChangeText={(value) => setBusinessFilterValues((current) => ({ ...current, category: value }))}
-        placeholder="Business category"
-        value={businessFilterValues.category}
-      />
-      <AppInput
-        label="Location"
-        onChangeText={(value) => setBusinessFilterValues((current) => ({ ...current, location: value }))}
-        placeholder="City or region"
-        value={businessFilterValues.location}
-      />
-      <View style={styles.filterRow}>
-        {[
-          ['newest', 'Newest'],
-          ['name_asc', 'Name A–Z'],
-        ].map(([value, label]) => (
-          <AppPressable
-            key={`business-sort-${value}`}
-            onPress={() => setBusinessFilterValues((current) => ({ ...current, sort: value }))}
-            style={[styles.filterChip, businessFilterValues.sort === value && styles.filterChipActive]}
-          >
-            <AppText
-              color={businessFilterValues.sort === value ? colors.inverse : colors.textSecondary}
-              variant="caption"
-            >
-              {label}
-            </AppText>
-          </AppPressable>
-        ))}
-      </View>
-      <View style={styles.jobFilterActions}>
-        <AppButton
-          containerStyle={styles.flexInput}
-          onPress={() => setBusinessFilters(Object.fromEntries(
-            Object.entries(businessFilterValues).filter(([, value]) => value !== '')
-          ))}
-          title="Apply Filters"
-        />
-        <AppButton
-          containerStyle={styles.flexInput}
-          onPress={() => {
-            const cleared = { category: '', location: '', sort: 'newest' };
-            setBusinessFilterValues(cleared);
-            setBusinessFilters({});
-          }}
-          title="Clear"
-          variant="outline"
-        />
-      </View>
-    </View>
-  );
+        <FilterGroup label="Location & experience">
+          <AppInput
+            onChangeText={(value) => setJobFilterValues((current) => ({ ...current, location: value }))}
+            placeholder="City, state, or country"
+            value={jobFilterValues.location}
+          />
+          <AppInput
+            keyboardType="number-pad"
+            onChangeText={(value) => setJobFilterValues((current) => ({ ...current, experienceMax: value }))}
+            placeholder="Max experience required (years)"
+            value={jobFilterValues.experienceMax}
+          />
+        </FilterGroup>
 
-  const renderCategoryRail = () => (
-    <ScrollView
-      contentContainerStyle={styles.categoryRail}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-    >
-      {categories.map((category) => (
-        <AppPressable
-          key={category.id}
-          onPress={() => openCategory(category)}
-          scaleTo={0.96}
-          style={styles.categoryCard}
-        >
-          <DashboardImageBackdrop
-            source={category.imageUrl
-              ? { uri: category.imageUrl }
-              : dashboardArtworkForCategory(category.name)}
-            style={styles.categoryImg}
-            imageStyle={styles.categoryImgRadius}
-          >
-            <LinearGradient
-              colors={['transparent', 'rgba(17, 24, 39, 0.82)']}
-              style={styles.categoryGradient}
-            >
-              <AppText variant="label" color={colors.inverse} numberOfLines={2}>
-                {category.name}
-              </AppText>
-            </LinearGradient>
-          </DashboardImageBackdrop>
-        </AppPressable>
-      ))}
-    </ScrollView>
-  );
+        <FilterGroup label="Salary range">
+          <View style={styles.priceRange}>
+            <AppInput
+              containerStyle={styles.flexInput}
+              keyboardType="number-pad"
+              onChangeText={(value) => setJobFilterValues((current) => ({ ...current, minSalary: value }))}
+              placeholder="Minimum"
+              value={jobFilterValues.minSalary}
+            />
+            <AppInput
+              containerStyle={styles.flexInput}
+              keyboardType="number-pad"
+              onChangeText={(value) => setJobFilterValues((current) => ({ ...current, maxSalary: value }))}
+              placeholder="Maximum"
+              value={jobFilterValues.maxSalary}
+            />
+          </View>
+        </FilterGroup>
+
+        <FilterGroup label="Skills & education">
+          <AppInput
+            onChangeText={(value) => setJobFilterValues((current) => ({ ...current, skills: value }))}
+            placeholder="Skills, comma separated"
+            value={jobFilterValues.skills}
+          />
+          <AppInput
+            onChangeText={(value) => setJobFilterValues((current) => ({ ...current, education: value }))}
+            placeholder="Education / qualification"
+            value={jobFilterValues.education}
+          />
+        </FilterGroup>
+
+        <FilterGroup label="Posted">
+          <FilterChips
+            onChange={(value) => applyJobValues({ ...jobFilterValues, postedWithin: value })}
+            options={toOptions([
+              ['', 'Any time'],
+              ['24h', 'Last 24 hours'],
+              ['7d', 'Last 7 days'],
+              ['30d', 'Last 30 days'],
+            ])}
+            value={jobFilterValues.postedWithin}
+            wrap
+          />
+        </FilterGroup>
+
+        <FilterGroup label="Sort by">
+          <FilterChips
+            onChange={(value) => applyJobValues({ ...jobFilterValues, sort: value })}
+            options={toOptions([
+              ['newest', 'Newest'],
+              ['salary_desc', 'Salary: high to low'],
+              ['salary_asc', 'Salary: low to high'],
+            ])}
+            value={jobFilterValues.sort}
+            wrap
+          />
+        </FilterGroup>
+      </ExploreFilterPanel>
+    );
+  };
+
+  const applyProjectValues = (next) => {
+    setProjectFilterValues(next);
+    setProjectFilters(filtersFromValues(next));
+  };
+
+  const clearProjectFilters = () => {
+    const cleared = { ...projectFilterValues };
+    Object.keys(cleared).forEach((key) => {
+      cleared[key] = key === 'sort' ? 'newest' : '';
+    });
+    setProjectFilterValues(cleared);
+    setProjectFilters({});
+    setSubmittedSearch('');
+    setSearchText('');
+  };
+
+  const renderProjectFilters = () => {
+    const activeCount = Object.entries(projectFilterValues).filter(
+      ([key, value]) => key !== 'sort' && value !== ''
+    ).length;
+    return (
+      <ExploreFilterPanel
+        activeCount={activeCount}
+        onApply={() => {
+          setProjectFilters(filtersFromValues(projectFilterValues));
+          setFiltersOpen(false);
+        }}
+        onClear={clearProjectFilters}
+        onToggle={() => setFiltersOpen((value) => !value)}
+        open={filtersOpen}
+      >
+        {projectCategoryError ? <InlineAlert message={projectCategoryError} variant="error" /> : null}
+
+        <FilterGroup label="Budget range">
+          <View style={styles.priceRange}>
+            <AppInput
+              containerStyle={styles.flexInput}
+              keyboardType="decimal-pad"
+              onChangeText={(value) => setProjectFilterValues((current) => ({ ...current, minBudget: value }))}
+              placeholder="Minimum"
+              value={projectFilterValues.minBudget}
+            />
+            <AppInput
+              containerStyle={styles.flexInput}
+              keyboardType="decimal-pad"
+              onChangeText={(value) => setProjectFilterValues((current) => ({ ...current, maxBudget: value }))}
+              placeholder="Maximum"
+              value={projectFilterValues.maxBudget}
+            />
+          </View>
+        </FilterGroup>
+
+        <FilterGroup label="Deadline & location">
+          <DateField
+            label="Project deadline by"
+            onChange={(value) => setProjectFilterValues((current) => ({ ...current, deadline: value }))}
+            value={projectFilterValues.deadline}
+          />
+          <AppInput
+            onChangeText={(value) => setProjectFilterValues((current) => ({ ...current, location: value }))}
+            placeholder="City or region"
+            value={projectFilterValues.location}
+          />
+        </FilterGroup>
+
+        <FilterGroup label="Work mode">
+          <FilterChips
+            onChange={(value) => applyProjectValues({ ...projectFilterValues, workMode: value })}
+            options={toOptions([
+              ['', 'Any'],
+              ['remote', 'Remote'],
+              ['on-site', 'On-site'],
+              ['hybrid', 'Hybrid'],
+            ])}
+            value={projectFilterValues.workMode}
+            wrap
+          />
+        </FilterGroup>
+
+        <FilterGroup label="Skills">
+          <AppInput
+            onChangeText={(value) => setProjectFilterValues((current) => ({ ...current, skills: value }))}
+            placeholder="Skills, comma separated"
+            value={projectFilterValues.skills}
+          />
+        </FilterGroup>
+
+        <FilterGroup label="Sort by">
+          <FilterChips
+            onChange={(value) => applyProjectValues({ ...projectFilterValues, sort: value })}
+            options={toOptions([
+              ['newest', 'Newest'],
+              ['budget_asc', 'Lowest budget'],
+              ['budget_desc', 'Highest budget'],
+            ])}
+            value={projectFilterValues.sort}
+            wrap
+          />
+        </FilterGroup>
+      </ExploreFilterPanel>
+    );
+  };
+
+  const clearProfessionalFilters = () => {
+    const cleared = {
+      category: '',
+      skill: '',
+      location: '',
+      minExperience: '',
+      maxExperience: '',
+      sort: 'newest',
+    };
+    setProfessionalFilterValues(cleared);
+    setProfessionalFilters({});
+    setSubmittedSearch('');
+    setSearchText('');
+  };
+
+  const renderProfessionalFilters = () => {
+    const activeCount = Object.entries(professionalFilterValues).filter(
+      ([key, value]) => key !== 'sort' && value !== ''
+    ).length;
+    return (
+      <ExploreFilterPanel
+        activeCount={activeCount}
+        onApply={() => {
+          setProfessionalFilters(filtersFromValues(professionalFilterValues));
+          setFiltersOpen(false);
+        }}
+        onClear={clearProfessionalFilters}
+        onToggle={() => setFiltersOpen((value) => !value)}
+        open={filtersOpen}
+      >
+        <FilterGroup label="Skill & location">
+          <AppInput
+            onChangeText={(value) => setProfessionalFilterValues((current) => ({ ...current, skill: value }))}
+            placeholder="Skill, e.g. Figma"
+            value={professionalFilterValues.skill}
+          />
+          <AppInput
+            onChangeText={(value) => setProfessionalFilterValues((current) => ({ ...current, location: value }))}
+            placeholder="City or region"
+            value={professionalFilterValues.location}
+          />
+        </FilterGroup>
+
+        <FilterGroup label="Experience range (years)">
+          <View style={styles.priceRange}>
+            <AppInput
+              containerStyle={styles.flexInput}
+              keyboardType="number-pad"
+              onChangeText={(value) => setProfessionalFilterValues((current) => ({ ...current, minExperience: value }))}
+              placeholder="Minimum"
+              value={professionalFilterValues.minExperience}
+            />
+            <AppInput
+              containerStyle={styles.flexInput}
+              keyboardType="number-pad"
+              onChangeText={(value) => setProfessionalFilterValues((current) => ({ ...current, maxExperience: value }))}
+              placeholder="Maximum"
+              value={professionalFilterValues.maxExperience}
+            />
+          </View>
+        </FilterGroup>
+
+        <FilterGroup label="Sort by">
+          <FilterChips
+            onChange={(value) => {
+              const next = { ...professionalFilterValues, sort: value };
+              setProfessionalFilterValues(next);
+              setProfessionalFilters(filtersFromValues(next));
+            }}
+            options={toOptions([
+              ['newest', 'Newest'],
+              ['name_asc', 'Name A–Z'],
+              ['experience_desc', 'Most experienced'],
+            ])}
+            value={professionalFilterValues.sort}
+            wrap
+          />
+        </FilterGroup>
+      </ExploreFilterPanel>
+    );
+  };
+
+  const clearBusinessFilters = () => {
+    const cleared = { category: '', location: '', sort: 'newest' };
+    setBusinessFilterValues(cleared);
+    setBusinessFilters({});
+    setSubmittedSearch('');
+    setSearchText('');
+  };
+
+  const renderBusinessFilters = () => {
+    const activeCount = Object.entries(businessFilterValues).filter(
+      ([key, value]) => key !== 'sort' && value !== ''
+    ).length;
+    return (
+      <ExploreFilterPanel
+        activeCount={activeCount}
+        onApply={() => {
+          setBusinessFilters(filtersFromValues(businessFilterValues));
+          setFiltersOpen(false);
+        }}
+        onClear={clearBusinessFilters}
+        onToggle={() => setFiltersOpen((value) => !value)}
+        open={filtersOpen}
+      >
+        <FilterGroup label="Location">
+          <AppInput
+            onChangeText={(value) => setBusinessFilterValues((current) => ({ ...current, location: value }))}
+            placeholder="City or region"
+            value={businessFilterValues.location}
+          />
+        </FilterGroup>
+
+        <FilterGroup label="Sort by">
+          <FilterChips
+            onChange={(value) => {
+              const next = { ...businessFilterValues, sort: value };
+              setBusinessFilterValues(next);
+              setBusinessFilters(filtersFromValues(next));
+            }}
+            options={toOptions([
+              ['newest', 'Newest'],
+              ['name_asc', 'Name A–Z'],
+            ])}
+            value={businessFilterValues.sort}
+            wrap
+          />
+        </FilterGroup>
+      </ExploreFilterPanel>
+    );
+  };
+
+  const clearProductFilters = () => {
+    setSearchText('');
+    setSubmittedSearch('');
+    setProdCategoryId('');
+    setProdSubcategoryId('');
+    setProdBrand('');
+    setProdSize('');
+    setProdColor('');
+    setProdAttributeFilters({});
+    setProdCondition('');
+    setProdInStockOnly(false);
+    setProdSort('newest');
+    setMinPriceInput('');
+    setMaxPriceInput('');
+    setMinPriceFilter('');
+    setMaxPriceFilter('');
+  };
+
+  const renderProductFilters = () => {
+    const facets = prodResult.facets || {};
+    const filterableKeys = facets.filterableKeys || [];
+    const attributes = (facets.attributes || []).filter(
+      (attribute) => !['brand', 'size', 'color', 'condition'].includes(attribute.key) && attribute.values?.length
+    );
+    const activeCount = [
+      submittedSearch,
+      prodCategoryId,
+      prodSubcategoryId,
+      prodBrand,
+      prodSize,
+      prodColor,
+      Object.keys(prodAttributeFilters).length ? 'attributes' : '',
+      prodCondition,
+      prodInStockOnly ? 'in-stock' : '',
+      minPriceFilter,
+      maxPriceFilter,
+      prodSort !== 'newest' ? prodSort : '',
+    ].filter(Boolean).length;
+
+    return (
+      <ExploreFilterPanel
+        activeCount={activeCount}
+        applyLabel="Apply price & search"
+        onApply={() => {
+          setSubmittedSearch(searchText.trim());
+          setMinPriceFilter(minPriceInput.trim());
+          setMaxPriceFilter(maxPriceInput.trim());
+          setFiltersOpen(false);
+        }}
+        onClear={clearProductFilters}
+        onToggle={() => setFiltersOpen((value) => !value)}
+        open={filtersOpen}
+      >
+        <FilterGroup hint="Tap apply after typing" label="Price range">
+          <View style={styles.priceRange}>
+            <AppInput
+              containerStyle={styles.flexInput}
+              keyboardType="decimal-pad"
+              onChangeText={setMinPriceInput}
+              placeholder="Min price"
+              value={minPriceInput}
+            />
+            <AppInput
+              containerStyle={styles.flexInput}
+              keyboardType="decimal-pad"
+              onChangeText={setMaxPriceInput}
+              placeholder="Max price"
+              value={maxPriceInput}
+            />
+          </View>
+        </FilterGroup>
+
+        <FilterGroup label="Availability">
+          <View style={styles.filterRow}>
+            <FilterChoice
+              icon="check"
+              label="In stock only"
+              onPress={() => setProdInStockOnly((value) => !value)}
+              selected={prodInStockOnly}
+            />
+          </View>
+        </FilterGroup>
+
+        <FilterGroup label="Sort by">
+          <FilterChips
+            onChange={setProdSort}
+            options={toOptions([
+              ['newest', 'Newest'],
+              ['price_asc', 'Price: low to high'],
+              ['price_desc', 'Price: high to low'],
+              ['discount', 'Best discount'],
+            ])}
+            value={prodSort}
+            wrap
+          />
+        </FilterGroup>
+
+        {facets.brands?.length ? (
+          <FilterGroup label="Brand">
+            <FilterChips
+              onChange={setProdBrand}
+              options={[
+                { value: '', label: 'All brands' },
+                ...facets.brands.map((brandName) => ({ value: brandName, label: brandName })),
+              ]}
+              value={prodBrand}
+            />
+          </FilterGroup>
+        ) : null}
+
+        {filterableKeys.includes('size') && facets.sizes?.length ? (
+          <FilterGroup label="Size">
+            <FilterChips
+              onChange={setProdSize}
+              options={[
+                { value: '', label: 'Any size' },
+                ...facets.sizes.map((size) => ({ value: size, label: size })),
+              ]}
+              value={prodSize}
+            />
+          </FilterGroup>
+        ) : null}
+
+        {filterableKeys.includes('color') && facets.colors?.length ? (
+          <FilterGroup label="Colour">
+            <FilterChips
+              onChange={setProdColor}
+              options={[
+                { value: '', label: 'Any colour' },
+                ...facets.colors.map((clr) => ({ value: clr, label: clr })),
+              ]}
+              value={prodColor}
+            />
+          </FilterGroup>
+        ) : null}
+
+        {attributes.map((attribute) => (
+          <FilterGroup key={`attribute-filter-${attribute.key}`} label={attribute.label}>
+            <FilterChips
+              onChange={(value) => setProdAttributeFilters((current) => {
+                const next = { ...current };
+                if (!value) delete next[attribute.key];
+                else next[attribute.key] = value;
+                return next;
+              })}
+              options={[
+                { value: '', label: 'Any' },
+                ...attribute.values.map((value) => ({ value, label: String(value) })),
+              ]}
+              value={prodAttributeFilters[attribute.key] ?? ''}
+            />
+          </FilterGroup>
+        ))}
+
+        {facets.conditions?.length ? (
+          <FilterGroup label="Condition">
+            <FilterChips
+              onChange={setProdCondition}
+              options={[
+                { value: '', label: 'Any condition' },
+                ...facets.conditions.map((cond) => ({
+                  value: cond,
+                  label: cond.replace(/_/g, ' '),
+                })),
+              ]}
+              value={prodCondition}
+            />
+          </FilterGroup>
+        ) : null}
+      </ExploreFilterPanel>
+    );
+  };
+
+  const clearServiceFilters = () => {
+    setSearchText('');
+    setSubmittedSearch('');
+    setActiveCategoryId('');
+    setActiveSubcategoryId('');
+    setLocationFilter('');
+    setLocationInput('');
+    setMinPriceInput('');
+    setMaxPriceInput('');
+    setMinPriceFilter('');
+    setMaxPriceFilter('');
+    setPricingFilter('');
+    setDeliveryFilter('');
+    setProviderRoleFilter('');
+    setAvailableDayFilter('');
+    setMinRatingFilter('');
+    setVerifiedOnly(false);
+    setSort('newest');
+  };
+
+  const renderServiceFilters = () => {
+    const activeCount = [
+      submittedSearch,
+      activeCategoryId,
+      activeSubcategoryId,
+      locationFilter,
+      minPriceFilter,
+      maxPriceFilter,
+      pricingFilter,
+      deliveryFilter,
+      providerRoleFilter,
+      availableDayFilter,
+      minRatingFilter,
+      verifiedOnly ? 'verified' : '',
+      sort !== 'newest' ? sort : '',
+    ].filter(Boolean).length;
+
+    return (
+      <ExploreFilterPanel
+        activeCount={activeCount}
+        onApply={() => {
+          setSubmittedSearch(searchText.trim());
+          setLocationFilter(locationInput.trim());
+          setMinPriceFilter(minPriceInput.trim());
+          setMaxPriceFilter(maxPriceInput.trim());
+          setFiltersOpen(false);
+        }}
+        onClear={clearServiceFilters}
+        onToggle={() => setFiltersOpen((value) => !value)}
+        open={filtersOpen}
+      >
+        <FilterGroup hint="Tap apply after typing" label="Service area">
+          <AppInput
+            onChangeText={setLocationInput}
+            placeholder="City, state, or area"
+            value={locationInput}
+          />
+        </FilterGroup>
+
+        <FilterGroup label="Price range">
+          <View style={styles.priceRange}>
+            <AppInput
+              containerStyle={styles.flexInput}
+              keyboardType="decimal-pad"
+              onChangeText={setMinPriceInput}
+              placeholder="Minimum"
+              value={minPriceInput}
+            />
+            <AppInput
+              containerStyle={styles.flexInput}
+              keyboardType="decimal-pad"
+              onChangeText={setMaxPriceInput}
+              placeholder="Maximum"
+              value={maxPriceInput}
+            />
+          </View>
+        </FilterGroup>
+
+        <FilterGroup label="Pricing">
+          <FilterChips
+            onChange={setPricingFilter}
+            options={toOptions([
+              ['', 'Any'],
+              ['fixed', 'Fixed'],
+              ['hourly', 'Hourly'],
+              ['per_visit', 'Per visit'],
+              ['quote_required', 'Quote required'],
+              ['negotiable', 'Negotiable'],
+            ])}
+            value={pricingFilter}
+            wrap
+          />
+        </FilterGroup>
+
+        <FilterGroup label="Provider">
+          <FilterChips
+            onChange={setProviderRoleFilter}
+            options={toOptions([
+              ['', 'All providers'],
+              ['professional', 'Individual'],
+              ['business', 'Business'],
+            ])}
+            value={providerRoleFilter}
+            wrap
+          />
+        </FilterGroup>
+
+        <FilterGroup label="Available day">
+          <FilterChips
+            onChange={setAvailableDayFilter}
+            options={toOptions([
+              ['', 'Any day'],
+              ['1', 'Mon'],
+              ['2', 'Tue'],
+              ['3', 'Wed'],
+              ['4', 'Thu'],
+              ['5', 'Fri'],
+              ['6', 'Sat'],
+              ['0', 'Sun'],
+            ])}
+            value={availableDayFilter}
+          />
+        </FilterGroup>
+
+        <FilterGroup label="Rating & trust">
+          <FilterChips
+            onChange={setMinRatingFilter}
+            options={toOptions([
+              ['', 'Any rating'],
+              ['4', '4★ & up'],
+              ['3', '3★ & up'],
+            ])}
+            value={minRatingFilter}
+            wrap
+          />
+          <View style={styles.filterRow}>
+            <FilterChoice
+              icon="shield-check-outline"
+              label="Verified only"
+              onPress={() => setVerifiedOnly((value) => !value)}
+              selected={verifiedOnly}
+            />
+          </View>
+        </FilterGroup>
+
+        <FilterGroup label="Service format">
+          <FilterChips
+            onChange={setDeliveryFilter}
+            options={toOptions([
+              ['', 'Any'],
+              ['customer_location', 'At your location'],
+              ['provider_location', 'At provider'],
+              ['online', 'Online'],
+              ['remote', 'Remote'],
+              ['hybrid', 'Hybrid'],
+            ])}
+            value={deliveryFilter}
+            wrap
+          />
+        </FilterGroup>
+
+        <FilterGroup label="Sort by">
+          <FilterChips
+            onChange={setSort}
+            options={toOptions([
+              ['newest', 'Recently added'],
+              ['price_asc', 'Price: low to high'],
+              ['price_desc', 'Price: high to low'],
+              ['rating_desc', 'Highest rated'],
+            ])}
+            value={sort}
+            wrap
+          />
+        </FilterGroup>
+      </ExploreFilterPanel>
+    );
+  };
 
   const renderPopularServices = () => (
     <ScrollView
-      contentContainerStyle={styles.popularRail}
+      contentContainerStyle={styles.homeRail}
       horizontal
       showsHorizontalScrollIndicator={false}
     >
-      {liveServices.slice(0, 4).map((service) => (
-        <View key={service.id} style={styles.popularCard}>
-          <ServiceListingCard
-            compact
-            onPress={() => router.push(`/service/${service.id}`)}
-            service={service}
-          />
-        </View>
+      {liveServices.slice(0, 6).map((service) => (
+        <HomeListingCard
+          key={service.id}
+          onPress={() => router.push(`/service/${service.id}`)}
+          service={service}
+        />
       ))}
     </ScrollView>
   );
 
-  const renderRecentListings = () => (
-    <DashboardSection
-      actionLabel="Explore all"
-      onAction={() => setActiveTab('explore')}
-      subtitle="Recent public listings from every marketplace section"
-      title="Recently Published"
-    >
-      {homeDiscovery.loading ? <LoadingState message="Loading recent listings..." /> : null}
-      {homeDiscovery.error ? <InlineAlert message={homeDiscovery.error} variant="error" /> : null}
-      {!homeDiscovery.loading && !homeDiscovery.error && !homeDiscovery.items.length ? (
-        <DashboardModuleCard
-          icon="view-grid-outline"
-          subtitle="New public listings will appear here when available."
-          title="No recent listings"
-        />
-      ) : null}
-      {homeDiscovery.items.length ? (
-        <ScrollView
-          contentContainerStyle={styles.recentListings}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-        >
-          {homeDiscovery.items.slice(0, 4).map((item) => (
-            <View key={item.id} style={styles.recentListingCard}>
-              <MarketplaceListingCard
-                compact
-                item={item}
-                onPress={() => router.push(marketplaceDetailPath(item))}
-                type={item.listingType}
-              />
-            </View>
-          ))}
-        </ScrollView>
-      ) : null}
-    </DashboardSection>
-  );
+  const homeCategoriesFor = (sectionKey) => {
+    if (sectionKey === 'services') return categories;
+    if (sectionKey === 'products') return productTree;
+    if (sectionKey === 'professionals') return professionalCategories;
+    if (sectionKey === 'jobs') return jobCategories;
+    if (sectionKey === 'projects') return projectCategories;
+    if (sectionKey === 'businesses') return businessCategories;
+    return [];
+  };
 
-  const renderRecommendedListings = () => (
-    <DashboardSection
-      actionLabel="Explore all"
-      onAction={() => setActiveTab('explore')}
-      subtitle="Based on recent searches and your location"
-      title="Recommended for You"
-    >
-      {homeRecommendations.loading ? <LoadingState message="Finding recommendations..." /> : null}
-      {homeRecommendations.error ? (
-        <InlineAlert message={homeRecommendations.error} variant="error" />
-      ) : null}
-      {!homeRecommendations.loading && !homeRecommendations.error && !homeRecommendations.items.length ? (
-        <DashboardModuleCard
-          icon="lightbulb-outline"
-          subtitle="Explore listings or try a search to get personalized recommendations."
-          title="No recommendations yet"
-        />
-      ) : null}
-      {homeRecommendations.items.length ? (
-        <ScrollView
-          contentContainerStyle={styles.recentListings}
-          horizontal
-          showsHorizontalScrollIndicator={false}
+  const renderHomeAreaSections = () =>
+    homeAreaSections.map((section) => {
+      const area = homeAreas[section.key] || emptyHomeArea;
+      return (
+        <DashboardSection
+          key={`home-area-${section.key}`}
+          actionLabel="Explore"
+          onAction={() => {
+            setActiveSection(section.key);
+            setActiveTab('explore');
+          }}
+          subtitle={section.subtitle}
+          title={section.title}
         >
-          {homeRecommendations.items.slice(0, 4).map((item) => (
-            <View key={item.id} style={styles.recentListingCard}>
-              <MarketplaceListingCard
-                compact
-                item={item}
-                onPress={() => router.push(marketplaceDetailPath(item))}
-                type={item.listingType}
-              />
-            </View>
-          ))}
-        </ScrollView>
-      ) : null}
-    </DashboardSection>
-  );
+          {area.loading && !area.items.length ? (
+            <LoadingState message={section.loadingMessage} />
+          ) : null}
+          {area.error ? <InlineAlert message={area.error} variant="error" /> : null}
+          {!area.loading && !area.error && !area.items.length ? (
+            <DashboardModuleCard
+              actionLabel={`Explore ${section.title}`}
+              icon={section.icon}
+              onAction={() => {
+                setActiveSection(section.key);
+                setActiveTab('explore');
+              }}
+              subtitle={section.emptySubtitle}
+              title={section.emptyTitle}
+            />
+          ) : null}
+          {area.items.length ? (
+            <ScrollView
+              contentContainerStyle={styles.areaRail}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+            >
+              {area.items.slice(0, 8).map((item) => (
+                <AreaListingCard
+                  key={`${section.key}-${item.id}`}
+                  item={item}
+                  onPress={() => router.push(section.buildPath(item))}
+                  type={section.itemType}
+                />
+              ))}
+            </ScrollView>
+          ) : null}
+        </DashboardSection>
+      );
+    });
 
   const openServices = () => {
     setActiveSection('services');
@@ -1534,99 +1764,103 @@ export default function CustomerDashboardScreen({
   };
 
   const renderEditorialHero = () => (
-    <AppPressable
-      accessibilityRole="button"
-      accessibilityLabel="Explore services"
-      onPress={openServices}
-      scaleTo={0.985}
-      style={styles.heroWrap}
-    >
+    <View style={styles.heroWrap}>
       <DashboardImageBackdrop
-        source={dashboardAssets.customer}
-        style={styles.heroImage}
         imageStyle={styles.heroImageRadius}
+        source={dashboardAssets.customer}
+        style={[styles.heroImage, styles.heroImageRadius]}
       >
         <LinearGradient
-          colors={['rgba(11, 59, 46, 0.15)', 'rgba(7, 42, 32, 0.88)']}
+          colors={['rgba(7, 42, 32, 0.94)', 'rgba(11, 59, 46, 0.78)', 'rgba(20, 82, 63, 0.4)']}
+          end={{ x: 1, y: 1 }}
+          start={{ x: 0, y: 0 }}
           style={styles.heroGradient}
         >
+          <View pointerEvents="none" style={styles.heroOrbLarge} />
+          <View pointerEvents="none" style={styles.heroOrbSmall} />
           <View style={styles.heroBadge}>
-            <AppText variant="overline" color={colors.inverse}>
-              CURATED MARKETPLACE
+            <View style={styles.heroBadgeDot} />
+            <AppText color={colors.inverse} variant="overline">
+              KonnectX Marketplace
             </AppText>
           </View>
           <View style={styles.heroBottom}>
-            <AppText variant="h2" color={colors.inverse} style={styles.heroTitle}>
-              Trusted experts,{'\n'}right at your door
+            <AppText color={colors.inverse} style={styles.heroTitle}>
+              Everything you need, in one place
             </AppText>
-            <AppText variant="body" color="rgba(255,255,255,0.85)" style={styles.heroSub}>
-              Find local experts for home, design, and wellness.
+            <AppText
+              color="rgba(255, 255, 255, 0.86)"
+              style={styles.heroSub}
+              variant="body"
+            >
+              Book trusted services, shop local products, hire experts and find
+              your next opportunity.
             </AppText>
             <View style={styles.heroCtaRow}>
               <AppButton
-                title="Explore Services"
                 onPress={openServices}
                 size="sm"
-                variant="cta"
+                title="Explore services"
+                variant="primary"
               />
             </View>
           </View>
         </LinearGradient>
       </DashboardImageBackdrop>
-    </AppPressable>
+    </View>
   );
 
   const renderHome = () => (
     <View style={styles.stack}>
       <DashboardGreeting
-        location={location || 'Add your location'}
+        asset={profile.profilePhoto}
+        location={location}
         name={profileName}
-        onAction={() => setActiveTab('profile')}
-        onLocationPress={editProfile}
-        profileAsset={profile.profilePhoto}
-        subtitle="GOOD TO SEE YOU"
+        onAvatarPress={() => setActiveTab('profile')}
+        subtitle="Welcome back"
       />
-
       {renderSearch()}
       {renderEditorialHero()}
-
-      <DashboardSection subtitle="Explore all 6 marketplace areas" title="Discover">
-        <ScrollView
-          contentContainerStyle={styles.discoveryRail}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-        >
-          {discoverySections.map((sec) => (
-            <AppPressable
-              key={sec.key}
-              onPress={() => {
-                setActiveSection(sec.key);
-                setActiveTab('explore');
-              }}
-              scaleTo={0.95}
-              style={styles.discoveryChip}
-            >
-              <View style={styles.discoveryIconWrap}>
-                <AppIcon name={sec.icon} size={20} color={colors.primary} />
-              </View>
-              <AppText variant="caption" color={colors.text} numberOfLines={1}>
-                {sec.label}
-              </AppText>
-            </AppPressable>
-          ))}
-        </ScrollView>
-      </DashboardSection>
-
-      {renderRecentListings()}
-      {renderRecommendedListings()}
 
       <DashboardSection
         actionLabel="See all"
         onAction={() => setActiveTab('explore')}
-        subtitle="Browse by specialty"
-        title="Service Categories"
+        subtitle="Explore every marketplace area"
+        title="Discover"
       >
-        {renderCategoryRail()}
+        <View style={styles.discoveryGrid}>
+          {discoverySections.map((sec) => (
+            <AppPressable
+              key={`discover-${sec.key}`}
+              accessibilityLabel={sec.label}
+              accessibilityRole="button"
+              onPress={() => {
+                setActiveSection(sec.key);
+                setActiveTab('explore');
+              }}
+              scaleTo={0.96}
+              style={styles.discoveryTile}
+            >
+              <View style={styles.discoveryIconWrap}>
+                <Image
+                  accessibilityIgnoresInvertColors
+                  fadeDuration={0}
+                  resizeMode="contain"
+                  source={discoveryIconFor(sec.key)}
+                  style={styles.discoveryIcon}
+                />
+              </View>
+              <AppText
+                color={colors.text}
+                numberOfLines={1}
+                style={styles.discoveryLabel}
+                variant="caption"
+              >
+                {sec.label}
+              </AppText>
+            </AppPressable>
+          ))}
+        </View>
       </DashboardSection>
 
       <DashboardSection
@@ -1648,322 +1882,117 @@ export default function CustomerDashboardScreen({
         ) : null}
         {liveServices.length ? renderPopularServices() : null}
       </DashboardSection>
+
+      {renderHomeAreaSections()}
     </View>
   );
+
+  const exploreCategoryMeta = {
+    services: {
+      title: 'Service Categories',
+      subtitle: 'Browse services by specialty',
+      selectedKey: activeCategoryId,
+      getKey: (category) => category.id,
+      onSelect: selectServiceCategory,
+      groupLabel: 'Refine service',
+      getSubcategories: () => activeCategory?.subcategories,
+      getSubcategoryLabel: () => activeCategory?.name,
+      subcategoryValue: activeSubcategoryId,
+      onSubcategoryChange: setActiveSubcategoryId,
+    },
+    products: {
+      title: 'Shopping Categories',
+      subtitle: 'Browse products by department',
+      selectedKey: prodCategoryId,
+      getKey: (category) => category.id,
+      onSelect: selectProductCategory,
+    },
+    professionals: {
+      title: 'Professional Categories',
+      subtitle: 'Find experts by their specialty',
+      selectedKey: professionalFilters.category || '',
+      getKey: (category) => category.name,
+      onSelect: selectProfessionalCategory,
+    },
+    jobs: {
+      title: 'Job Categories',
+      subtitle: 'Explore openings by industry',
+      selectedKey: jobFilterValues.categoryId,
+      getKey: (category) => category.id,
+      onSelect: selectJobCategory,
+    },
+    projects: {
+      title: 'Project Categories',
+      subtitle: 'Find project briefs by type of work',
+      selectedKey: projectFilterValues.categoryId,
+      getKey: (category) => category.id,
+      onSelect: selectProjectCategory,
+    },
+    businesses: {
+      title: 'Business Categories',
+      subtitle: 'Discover shops and agencies by category',
+      selectedKey: businessFilters.category || '',
+      getKey: (category) => category.name,
+      onSelect: selectBusinessCategory,
+    },
+  }[activeSection];
 
   const renderExplore = () => (
     <View style={styles.stack}>
       {renderSearch()}
-      <ScrollView
-        contentContainerStyle={styles.filterRail}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-      >
-        {[
-          ['services', 'Services'],
-          ['products', 'Shopping & Products'],
-          ['professionals', 'Professionals & Freelancers'],
-          ['jobs', 'Jobs & Employment'],
-          ['projects', 'Freelance Projects'],
-          ['businesses', 'Businesses & Shops'],
-        ].map(([key, label]) => (
-          <AppPressable
-            key={key}
-            onPress={() => setActiveSection(key)}
-            style={[styles.filterChip, activeSection === key && styles.filterChipActive]}
-          >
-            <AppText
-              variant="caption"
-              color={activeSection === key ? colors.inverse : colors.textSecondary}
-            >
-              {label}
-            </AppText>
-          </AppPressable>
-        ))}
-      </ScrollView>
+      <ExploreAreaSwitcher
+        onChange={setActiveSection}
+        sections={exploreSections}
+        value={activeSection}
+      />
+      {exploreCategoryMeta ? (
+        <ExploreCategoryGrid
+          key={`explore-category-grid-${activeSection}`}
+          categories={homeCategoriesFor(activeSection)}
+          error={activeSection === 'services' ? categoryError : areaCategoryError}
+          getKey={exploreCategoryMeta.getKey}
+          loading={activeSection === 'services' ? categoriesLoading : areaCategoriesLoading}
+          onClear={() => exploreCategoryMeta.onSelect(null)}
+          onSelect={exploreCategoryMeta.onSelect}
+          selectedKey={exploreCategoryMeta.selectedKey}
+          subtitle={exploreCategoryMeta.subtitle}
+          title={exploreCategoryMeta.title}
+        />
+      ) : null}
       {activeSection === 'products' ? (
         <View style={styles.stack}>
-          <ScrollView contentContainerStyle={styles.filterRail} horizontal showsHorizontalScrollIndicator={false}>
-            <AppPressable
-              onPress={() => {
-                setProdCategoryId('');
-                setProdSubcategoryId('');
-                setProdBrand('');
-                setProdSize('');
-                setProdColor('');
-                setProdAttributeFilters({});
-                setProdCondition('');
-              }}
-              style={[styles.filterChip, !prodCategoryId && styles.filterChipActive]}
-            >
-              <AppText variant="caption" color={!prodCategoryId ? colors.inverse : colors.textSecondary}>
-                All Shopping
-              </AppText>
-            </AppPressable>
-            {productTree.map((cat) => (
-              <AppPressable
-                key={`prod-cat-${cat.id}`}
-                onPress={() => {
-                  setProdCategoryId(cat.id);
-                  setProdSubcategoryId('');
-                  setProdBrand('');
-                  setProdSize('');
-                  setProdColor('');
-                  setProdAttributeFilters({});
-                  setProdCondition('');
-                }}
-                style={[styles.filterChip, prodCategoryId === cat.id && styles.filterChipActive]}
-              >
-                <AppText variant="caption" color={prodCategoryId === cat.id ? colors.inverse : colors.textSecondary}>
-                  {cat.name}
-                </AppText>
-              </AppPressable>
-            ))}
-          </ScrollView>
-
           {(() => {
             const activeProdCat = productTree.find((c) => c.id === prodCategoryId);
-            if (!activeProdCat?.children?.length) return null;
-            return (
-              <ScrollView contentContainerStyle={styles.filterRail} horizontal showsHorizontalScrollIndicator={false}>
-                <AppPressable
-                  onPress={() => setProdSubcategoryId('')}
-                  style={[styles.filterChip, !prodSubcategoryId && styles.filterChipActive]}
-                >
-                  <AppText variant="caption" color={!prodSubcategoryId ? colors.inverse : colors.textSecondary}>
-                    All {activeProdCat.name}
-                  </AppText>
-                </AppPressable>
-                {activeProdCat.children.map((sub) => (
-                  <AppPressable
-                    key={`prod-sub-${sub.id}`}
-                    onPress={() => setProdSubcategoryId(sub.id)}
-                    style={[styles.filterChip, prodSubcategoryId === sub.id && styles.filterChipActive]}
-                  >
-                    <AppText variant="caption" color={prodSubcategoryId === sub.id ? colors.inverse : colors.textSecondary}>
-                      {sub.name}
-                    </AppText>
-                  </AppPressable>
-                ))}
-              </ScrollView>
+            return renderSubcategoryRail(
+              activeProdCat?.name,
+              activeProdCat?.children,
+              prodSubcategoryId,
+              setProdSubcategoryId
             );
           })()}
+          {renderProductFilters()}
 
-          <View style={styles.priceRange}>
-            <AppInput
-              keyboardType="decimal-pad"
-              label="Min price"
-              onChangeText={setMinPriceInput}
-              placeholder="0"
-              value={minPriceInput}
-            />
-            <AppInput
-              keyboardType="decimal-pad"
-              label="Max price"
-              onChangeText={setMaxPriceInput}
-              placeholder="Any"
-              value={maxPriceInput}
-            />
-          </View>
-          <AppButton
-            title="Apply search and price"
-            onPress={() => {
-              setSubmittedSearch(searchText.trim());
-              setMinPriceFilter(minPriceInput.trim());
-              setMaxPriceFilter(maxPriceInput.trim());
-            }}
-            variant="secondary"
-          />
-
-          <View style={styles.filterRow}>
-            <AppPressable
-              onPress={() => setProdInStockOnly((v) => !v)}
-              style={[styles.filterChip, prodInStockOnly && styles.filterChipActive]}
-            >
-              <AppText variant="caption" color={prodInStockOnly ? colors.inverse : colors.textSecondary}>
-                In stock only
-              </AppText>
-            </AppPressable>
-            {[
-              { key: 'newest', label: 'Newest' },
-              { key: 'price_asc', label: 'Price: Low-High' },
-              { key: 'price_desc', label: 'Price: High-Low' },
-              { key: 'discount', label: 'Best Discount' },
-            ].map((item) => (
-              <AppPressable
-                key={`psort-${item.key}`}
-                onPress={() => setProdSort(item.key)}
-                style={[styles.filterChip, prodSort === item.key && styles.filterChipActive]}
-              >
-                <AppText variant="caption" color={prodSort === item.key ? colors.inverse : colors.textSecondary}>
-                  {item.label}
-                </AppText>
-              </AppPressable>
-            ))}
-          </View>
-
-          {prodResult.facets?.brands?.length > 0 ? (
-            <ScrollView contentContainerStyle={styles.filterRail} horizontal showsHorizontalScrollIndicator={false}>
-              <AppPressable
-                onPress={() => setProdBrand('')}
-                style={[styles.filterChip, !prodBrand && styles.filterChipActive]}
-              >
-                <AppText variant="caption" color={!prodBrand ? colors.inverse : colors.textSecondary}>
-                  All Brands
-                </AppText>
-              </AppPressable>
-              {prodResult.facets.brands.map((brandName) => (
-                <AppPressable
-                  key={`brand-${brandName}`}
-                  onPress={() => setProdBrand(prodBrand === brandName ? '' : brandName)}
-                  style={[styles.filterChip, prodBrand === brandName && styles.filterChipActive]}
-                >
-                  <AppText variant="caption" color={prodBrand === brandName ? colors.inverse : colors.textSecondary}>
-                    {brandName}
-                  </AppText>
-                </AppPressable>
-              ))}
-            </ScrollView>
-          ) : null}
-
-          {(prodResult.facets?.filterableKeys || []).includes('size') && prodResult.facets?.sizes?.length > 0 ? (
-            <ScrollView contentContainerStyle={styles.filterRail} horizontal showsHorizontalScrollIndicator={false}>
-              <AppPressable
-                onPress={() => setProdSize('')}
-                style={[styles.filterChip, !prodSize && styles.filterChipActive]}
-              >
-                <AppText variant="caption" color={!prodSize ? colors.inverse : colors.textSecondary}>
-                  Any Size
-                </AppText>
-              </AppPressable>
-              {prodResult.facets.sizes.map((sz) => (
-                <AppPressable
-                  key={`size-${sz}`}
-                  onPress={() => setProdSize(prodSize === sz ? '' : sz)}
-                  style={[styles.filterChip, prodSize === sz && styles.filterChipActive]}
-                >
-                  <AppText variant="caption" color={prodSize === sz ? colors.inverse : colors.textSecondary}>
-                    Size: {sz}
-                  </AppText>
-                </AppPressable>
-              ))}
-            </ScrollView>
-          ) : null}
-
-          {(prodResult.facets?.filterableKeys || []).includes('color') && prodResult.facets?.colors?.length > 0 ? (
-            <ScrollView contentContainerStyle={styles.filterRail} horizontal showsHorizontalScrollIndicator={false}>
-              <AppPressable
-                onPress={() => setProdColor('')}
-                style={[styles.filterChip, !prodColor && styles.filterChipActive]}
-              >
-                <AppText variant="caption" color={!prodColor ? colors.inverse : colors.textSecondary}>
-                  Any Color
-                </AppText>
-              </AppPressable>
-              {prodResult.facets.colors.map((clr) => (
-                <AppPressable
-                  key={`color-${clr}`}
-                  onPress={() => setProdColor(prodColor === clr ? '' : clr)}
-                  style={[styles.filterChip, prodColor === clr && styles.filterChipActive]}
-                >
-                  <AppText variant="caption" color={prodColor === clr ? colors.inverse : colors.textSecondary}>
-                    {clr}
-                  </AppText>
-                </AppPressable>
-              ))}
-            </ScrollView>
-          ) : null}
-
-          {(prodResult.facets?.attributes || [])
-            .filter((attribute) => !['brand', 'size', 'color'].includes(attribute.key) && attribute.values?.length)
-            .map((attribute) => (
-              <ScrollView
-                key={`attribute-filter-${attribute.key}`}
-                contentContainerStyle={styles.filterRail}
-                horizontal
-                showsHorizontalScrollIndicator={false}
-              >
-                {attribute.values.map((value) => {
-                  const selected = prodAttributeFilters[attribute.key] === value;
-                  return (
-                    <AppPressable
-                      key={`${attribute.key}-${value}`}
-                      onPress={() => setProdAttributeFilters((current) => {
-                        const next = { ...current };
-                        if (next[attribute.key] === value) delete next[attribute.key];
-                        else next[attribute.key] = value;
-                        return next;
-                      })}
-                      style={[styles.filterChip, selected && styles.filterChipActive]}
-                    >
-                      <AppText variant="caption" color={selected ? colors.inverse : colors.textSecondary}>
-                        {attribute.label}: {value}
-                      </AppText>
-                    </AppPressable>
-                  );
-                })}
-              </ScrollView>
-            ))}
-
-          {prodResult.facets?.conditions?.length > 0 ? (
-            <View style={styles.filterRow}>
-              <AppPressable
-                onPress={() => setProdCondition('')}
-                style={[styles.filterChip, !prodCondition && styles.filterChipActive]}
-              >
-                <AppText variant="caption" color={!prodCondition ? colors.inverse : colors.textSecondary}>
-                  All Conditions
-                </AppText>
-              </AppPressable>
-              {prodResult.facets.conditions.map((cond) => (
-                <AppPressable
-                  key={`cond-${cond}`}
-                  onPress={() => setProdCondition(prodCondition === cond ? '' : cond)}
-                  style={[styles.filterChip, prodCondition === cond && styles.filterChipActive]}
-                >
-                  <AppText variant="caption" color={prodCondition === cond ? colors.inverse : colors.textSecondary}>
-                    {cond.replace('_', ' ')}
-                  </AppText>
-                </AppPressable>
-              ))}
-            </View>
-          ) : null}
-
-          <DashboardSection subtitle="Published products from local & partner shops" title="Shopping & Products">
+          <DashboardSection
+            subtitle="Published products from local & partner shops"
+            title="Shopping & Products"
+          >
             {prodResult.loading ? <LoadingState message="Loading products..." /> : null}
             {prodResult.error ? <InlineAlert message={prodResult.error} variant="error" /> : null}
             {!prodResult.loading && !prodResult.error && !prodResult.items.length ? (
               <DashboardModuleCard
                 actionLabel="Clear product filters"
                 icon="shopping-search-outline"
-                onAction={() => {
-                  setSearchText('');
-                  setSubmittedSearch('');
-                  setProdCategoryId('');
-                  setProdSubcategoryId('');
-                  setProdBrand('');
-                  setProdSize('');
-                  setProdColor('');
-                  setProdAttributeFilters({});
-                  setProdCondition('');
-                  setProdInStockOnly(false);
-                  setMinPriceInput('');
-                  setMaxPriceInput('');
-                  setMinPriceFilter('');
-                  setMaxPriceFilter('');
-                }}
+                onAction={clearProductFilters}
                 subtitle="Try clearing filters or switching category."
                 title="No products match these filters"
               />
             ) : null}
             {!prodResult.loading && prodResult.items.map((prod) => (
-              <View key={prod.id} style={styles.discoveryCard}>
-                <ProductCard
-                  onPress={() => router.push(`/product/${prod.id}`)}
-                  product={prod}
-                />
-                {renderListingActions('product', prod.id)}
-              </View>
+              <ProductCard
+                key={prod.id}
+                onPress={() => router.push(`/product/${prod.id}`)}
+                product={prod}
+              />
             ))}
             {prodResult.pagination?.hasMore ? (
               <AppButton
@@ -1977,18 +2006,39 @@ export default function CustomerDashboardScreen({
         </View>
       ) : activeSection !== 'services' ? (
         <View style={styles.stack}>
+          {activeSection === 'jobs'
+            ? renderSubcategoryRail(
+              activeJobCategory?.name,
+              activeJobCategory?.children,
+              jobFilterValues.subcategoryId,
+              (value) => applyJobValues({ ...jobFilterValues, subcategoryId: value })
+            )
+            : null}
+          {activeSection === 'projects'
+            ? renderSubcategoryRail(
+              activeProjectCategory?.name,
+              activeProjectCategory?.children,
+              projectFilterValues.subcategoryId,
+              (value) => applyProjectValues({ ...projectFilterValues, subcategoryId: value })
+            )
+            : null}
           {activeSection === 'professionals' ? renderProfessionalFilters() : null}
           {activeSection === 'businesses' ? renderBusinessFilters() : null}
           {activeSection === 'jobs' ? renderJobFilters() : null}
           {activeSection === 'projects' ? renderProjectFilters() : null}
           <DashboardSection
-            subtitle="Published marketplace discovery"
-            title={[
-              ['professionals', 'Professionals & Freelancers'],
-              ['jobs', 'Jobs & Employment'],
-              ['projects', 'Freelance Projects'],
-              ['businesses', 'Businesses & Shops'],
-            ].find(([key]) => key === activeSection)?.[1] || 'Marketplace'}
+            subtitle={{
+              professionals: 'Verified experts ready to take on your work',
+              jobs: 'Open roles from employers near you',
+              projects: 'Project briefs with open budgets',
+              businesses: 'Local shops, stores and agencies',
+            }[activeSection] || 'Published marketplace listings'}
+            title={{
+              professionals: 'Professionals & Freelancers',
+              jobs: 'Jobs & Employment',
+              projects: 'Freelance Projects',
+              businesses: 'Businesses & Shops',
+            }[activeSection] || 'Marketplace'}
           >
             {discoveryResult.loading ? <LoadingState message="Loading listings..." /> : null}
             {discoveryResult.error ? <InlineAlert message={discoveryResult.error} variant="error" /> : null}
@@ -2003,82 +2053,24 @@ export default function CustomerDashboardScreen({
               const type = activeSection === 'professionals' ? 'professional'
                 : activeSection === 'jobs' ? 'job'
                   : activeSection === 'projects' ? 'project' : 'business';
+              const listingId = item.listingId || item.id;
+              if (type === 'job' || type === 'project') {
+                return (
+                  <OpportunityCard
+                    item={item}
+                    key={item.id}
+                    onPress={() => router.push(type === 'job' ? `/job/${item.id}` : `/project/${item.id}`)}
+                    type={type}
+                  />
+                );
+              }
               return (
-                <View key={item.id} style={styles.discoveryCard}>
-                  {type === 'job' ? (
-                    <AppPressable
-                      accessibilityRole="button"
-                      onPress={() => router.push(`/job/${item.id}`)}
-                      style={styles.jobCard}
-                    >
-                      <View style={styles.filterRow}>
-                        <Badge label={item.employmentType || 'Employment'} variant="neutral" />
-                        <Badge label={item.workMode || 'Work mode'} variant="info" />
-                      </View>
-                      <AppText variant="h4" color={colors.text}>{item.title}</AppText>
-                      <AppText variant="label" color={colors.primary}>
-                        {item.employerName || 'Employer'}
-                      </AppText>
-                      <AppText variant="caption" color={colors.muted}>
-                        {[
-                          item.categoryName,
-                          item.subcategoryName,
-                          item.location,
-                          item.experienceRequired ||
-                            (item.experienceMin !== null && item.experienceMin !== undefined
-                              ? `${item.experienceMin}${item.experienceMax !== null && item.experienceMax !== undefined ? `-${item.experienceMax}` : '+'} years`
-                              : null),
-                        ].filter(Boolean).join(' · ')}
-                      </AppText>
-                      <AppText variant="subtitle" color={colors.text}>{formatJobSalary(item)}</AppText>
-                      {item.createdAt ? (
-                        <AppText variant="micro" color={colors.muted}>
-                          Posted {new Date(item.createdAt).toLocaleDateString()}
-                        </AppText>
-                      ) : null}
-                      {item.skills?.length ? (
-                        <View style={styles.filterRow}>
-                          {item.skills.slice(0, 4).map((skill) => (
-                            <Badge key={skill} label={skill} variant="neutral" />
-                          ))}
-                        </View>
-                      ) : null}
-                      <AppText variant="caption" color={colors.primary}>View job details</AppText>
-                    </AppPressable>
-                  ) : type === 'project' ? (
-                    <AppPressable
-                      accessibilityRole="button"
-                      onPress={() => router.push(`/project/${item.id}`)}
-                      style={styles.jobCard}
-                    >
-                      <View style={styles.filterRow}>
-                        <Badge label={item.budgetType || 'Budget'} variant="neutral" />
-                        <Badge label={item.workMode || 'Work mode'} variant="info" />
-                      </View>
-                      <AppText variant="h4" color={colors.text}>{item.title}</AppText>
-                      <AppText variant="label" color={colors.primary}>{item.clientName || 'Client'}</AppText>
-                      <AppText variant="caption" color={colors.muted}>
-                        {[item.categoryName, item.location, item.deadline ? `Deadline: ${String(item.deadline).slice(0, 10)}` : null]
-                          .filter(Boolean).join(' · ')}
-                      </AppText>
-                      {item.requiredSkills?.length ? (
-                        <View style={styles.filterRow}>
-                          {item.requiredSkills.slice(0, 5).map((skill) => (
-                            <Badge key={skill} label={skill} variant="neutral" />
-                          ))}
-                        </View>
-                      ) : null}
-                      <AppText variant="caption" color={colors.primary}>View project details</AppText>
-                    </AppPressable>
-                  ) : (
-                    <MarketplaceListingCard
-                      item={item}
-                      onPress={() => router.push(`/listing/${item.listingId || item.id}`)}
-                      type={type}
-                    />
-                  )}
-                  {type !== 'project' ? renderListingActions(type, item.id) : null}
-                </View>
+                <MarketplaceListingCard
+                  item={item}
+                  key={item.id}
+                  onPress={() => router.push(`/listing/${listingId}`)}
+                  type={type}
+                />
               );
             })}
             {['professionals', 'businesses'].includes(activeSection) && discoveryResult.pagination?.hasMore ? (
@@ -2145,269 +2137,25 @@ export default function CustomerDashboardScreen({
         </View>
       ) : (
         <>
-          {categoryError ? (
-            <InlineAlert message={categoryError} variant="error" />
-          ) : null}
-          <ScrollView
-            contentContainerStyle={styles.filterRail}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-          >
-            <AppPressable
-              onPress={() => {
-                setActiveCategoryId('');
-                setActiveSubcategoryId('');
-              }}
-              style={[styles.filterChip, !activeCategoryId && styles.filterChipActive]}
-            >
-              <AppText variant="caption" color={!activeCategoryId ? colors.inverse : colors.textSecondary}>
-                All categories
-              </AppText>
-            </AppPressable>
-            {categories.map((category) => (
-              <AppPressable
-                key={`filter-${category.id}`}
-                onPress={() => {
-                  setActiveCategoryId(category.id);
-                  setActiveSubcategoryId('');
-                }}
-                style={[styles.filterChip, activeCategoryId === category.id && styles.filterChipActive]}
-              >
-                <AppText
-                  variant="caption"
-                  color={activeCategoryId === category.id ? colors.inverse : colors.textSecondary}
-                >
-                  {category.name}
-                </AppText>
-              </AppPressable>
-            ))}
-          </ScrollView>
-          {activeCategory?.subcategories?.length ? (
-            <ScrollView
-              contentContainerStyle={styles.filterRail}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-            >
-              <AppPressable
-                onPress={() => setActiveSubcategoryId('')}
-                style={[styles.filterChip, !activeSubcategoryId && styles.filterChipActive]}
-              >
-                <AppText
-                  variant="caption"
-                  color={!activeSubcategoryId ? colors.inverse : colors.textSecondary}
-                >
-                  All {activeCategory.name}
-                </AppText>
-              </AppPressable>
-              {activeCategory.subcategories.map((subcategory) => (
-                <AppPressable
-                  key={`subcategory-${subcategory.id}`}
-                  onPress={() => setActiveSubcategoryId(subcategory.id)}
-                  style={[
-                    styles.filterChip,
-                    activeSubcategoryId === subcategory.id && styles.filterChipActive,
-                  ]}
-                >
-                  <AppText
-                    variant="caption"
-                    color={activeSubcategoryId === subcategory.id ? colors.inverse : colors.textSecondary}
-                  >
-                    {subcategory.name}
-                  </AppText>
-                </AppPressable>
-              ))}
-            </ScrollView>
-          ) : null}
-          <AppInput
-            label="Service area"
-            onChangeText={setLocationInput}
-            placeholder="City, state, or area"
-            value={locationInput}
-          />
-          <View style={styles.priceRange}>
-            <AppInput
-              keyboardType="decimal-pad"
-              label="Minimum price"
-              onChangeText={setMinPriceInput}
-              placeholder="0"
-              value={minPriceInput}
-            />
-            <AppInput
-              keyboardType="decimal-pad"
-              label="Maximum price"
-              onChangeText={setMaxPriceInput}
-              placeholder="Any"
-              value={maxPriceInput}
-            />
-          </View>
-          <AppButton
-            title="Apply search and filters"
-            onPress={() => {
-              setSubmittedSearch(searchText.trim());
-              setLocationFilter(locationInput.trim());
-              setMinPriceFilter(minPriceInput.trim());
-              setMaxPriceFilter(maxPriceInput.trim());
-            }}
-            variant="secondary"
-          />
-          <View style={styles.filterRow}>
-            {[
-              { key: '', label: 'Any price' },
-              { key: 'fixed', label: 'Fixed' },
-              { key: 'hourly', label: 'Hourly' },
-              { key: 'per_visit', label: 'Per visit' },
-              { key: 'quote_required', label: 'Quote required' },
-              { key: 'negotiable', label: 'Negotiable' },
-            ].map((item) => (
-              <AppPressable
-                key={item.key || 'any-price'}
-                onPress={() => setPricingFilter(item.key)}
-                style={[styles.filterChip, pricingFilter === item.key && styles.filterChipActive]}
-              >
-                <AppText
-                  variant="caption"
-                  color={pricingFilter === item.key ? colors.inverse : colors.textSecondary}
-                >
-                  {item.label}
-                </AppText>
-              </AppPressable>
-            ))}
-          </View>
-          <View style={styles.filterRow}>
-            {[
-              { key: '', label: 'All providers' },
-              { key: 'professional', label: 'Individual' },
-              { key: 'business', label: 'Business' },
-            ].map((item) => (
-              <AppPressable
-                key={item.key || 'all-providers'}
-                onPress={() => setProviderRoleFilter(item.key)}
-                style={[styles.filterChip, providerRoleFilter === item.key && styles.filterChipActive]}
-              >
-                <AppText
-                  variant="caption"
-                  color={providerRoleFilter === item.key ? colors.inverse : colors.textSecondary}
-                >
-                  {item.label}
-                </AppText>
-              </AppPressable>
-            ))}
-          </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRail}>
-            {[
-              { key: '', label: 'Any day' },
-              { key: '1', label: 'Mon' },
-              { key: '2', label: 'Tue' },
-              { key: '3', label: 'Wed' },
-              { key: '4', label: 'Thu' },
-              { key: '5', label: 'Fri' },
-              { key: '6', label: 'Sat' },
-              { key: '0', label: 'Sun' },
-            ].map((item) => (
-              <AppPressable
-                key={item.key || 'any-day'}
-                onPress={() => setAvailableDayFilter(item.key)}
-                style={[styles.filterChip, availableDayFilter === item.key && styles.filterChipActive]}
-              >
-                <AppText
-                  variant="caption"
-                  color={availableDayFilter === item.key ? colors.inverse : colors.textSecondary}
-                >
-                  {item.label}
-                </AppText>
-              </AppPressable>
-            ))}
-          </ScrollView>
-          <View style={styles.filterRow}>
-            {[
-              { key: '', label: 'Any rating' },
-              { key: '4', label: '4★ & up' },
-              { key: '3', label: '3★ & up' },
-            ].map((item) => (
-              <AppPressable
-                key={item.key || 'any-rating'}
-                onPress={() => setMinRatingFilter(item.key)}
-                style={[styles.filterChip, minRatingFilter === item.key && styles.filterChipActive]}
-              >
-                <AppText
-                  variant="caption"
-                  color={minRatingFilter === item.key ? colors.inverse : colors.textSecondary}
-                >
-                  {item.label}
-                </AppText>
-              </AppPressable>
-            ))}
-            <AppPressable
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: verifiedOnly }}
-              onPress={() => setVerifiedOnly((current) => !current)}
-              style={[styles.filterChip, verifiedOnly && styles.filterChipActive]}
-            >
-              <AppText
-                variant="caption"
-                color={verifiedOnly ? colors.inverse : colors.textSecondary}
-              >
-                Verified only
-              </AppText>
-            </AppPressable>
-          </View>
-          <View style={styles.filterRow}>
-            {[
-              { key: '', label: 'Any delivery' },
-              { key: 'customer_location', label: 'At your location' },
-              { key: 'provider_location', label: 'At provider' },
-              { key: 'online', label: 'Online' },
-              { key: 'remote', label: 'Remote' },
-              { key: 'hybrid', label: 'Hybrid' },
-            ].map((item) => (
-              <AppPressable
-                key={item.key || 'any-delivery'}
-                onPress={() => setDeliveryFilter(item.key)}
-                style={[styles.filterChip, deliveryFilter === item.key && styles.filterChipActive]}
-              >
-                <AppText
-                  variant="caption"
-                  color={deliveryFilter === item.key ? colors.inverse : colors.textSecondary}
-                >
-                  {item.label}
-                </AppText>
-              </AppPressable>
-            ))}
-          </View>
-          <View style={styles.filterRow}>
-            {[
-              { key: 'newest', label: 'Recently added' },
-              { key: 'price_asc', label: 'Price: low to high' },
-              { key: 'price_desc', label: 'Price: high to low' },
-              { key: 'rating_desc', label: 'Highest rated' },
-            ].map((item) => (
-              <AppPressable
-                key={item.key}
-                onPress={() => setSort(item.key)}
-                style={[styles.filterChip, sort === item.key && styles.filterChipActive]}
-              >
-                <AppText
-                  variant="caption"
-                  color={sort === item.key ? colors.inverse : colors.textSecondary}
-                >
-                  {item.label}
-                </AppText>
-              </AppPressable>
-            ))}
-          </View>
+          {renderSubcategoryRail(
+            activeCategory?.name,
+            activeCategory?.subcategories,
+            activeSubcategoryId,
+            setActiveSubcategoryId
+          )}
+          {renderServiceFilters()}
           {servicesError ? <InlineAlert message={servicesError} variant="error" /> : null}
           {servicesLoading ? <LoadingState message="Finding available services..." /> : null}
           {!servicesLoading && liveServices.length ? (
             <DashboardSection subtitle="Published service listings" title="Available Services">
               <View style={styles.stack}>
                 {liveServices.map((svc) => (
-                  <View key={svc.id} style={styles.discoveryCard}>
-                    <ServiceListingCard
-                      onPress={() => router.push(`/service/${svc.id}`)}
-                      service={svc}
-                    />
-                    {renderListingActions('service', svc.id)}
-                  </View>
+                  <ServiceListingCard
+                    compact
+                    key={svc.id}
+                    onPress={() => router.push(`/service/${svc.id}`)}
+                    service={svc}
+                  />
                 ))}
               </View>
             </DashboardSection>
@@ -2416,24 +2164,7 @@ export default function CustomerDashboardScreen({
             <DashboardModuleCard
               actionLabel="Clear filters"
               icon="briefcase-search-outline"
-              onAction={() => {
-                setSearchText('');
-                setSubmittedSearch('');
-                setActiveCategoryId('');
-                setActiveSubcategoryId('');
-                setLocationFilter('');
-                setLocationInput('');
-                setMinPriceInput('');
-                setMaxPriceInput('');
-                setMinPriceFilter('');
-                setMaxPriceFilter('');
-                setPricingFilter('');
-                setDeliveryFilter('');
-                setProviderRoleFilter('');
-                setAvailableDayFilter('');
-                setMinRatingFilter('');
-                setVerifiedOnly(false);
-              }}
+              onAction={clearServiceFilters}
               subtitle="Try a different search or category. Service listings appear here after a provider publishes them."
               title={submittedSearch ? `No services for "${submittedSearch}"` : 'No services match these filters'}
             />
@@ -2446,37 +2177,6 @@ export default function CustomerDashboardScreen({
               variant="secondary"
             />
           ) : null}
-          <DashboardSection
-            actionLabel={categoriesLoading ? undefined : 'Reset'}
-            onAction={() => setActiveCategoryId('')}
-            subtitle="Categories from the marketplace catalog"
-            title="Browse Categories"
-          >
-            {categoriesLoading ? <LoadingState message="Loading categories..." /> : null}
-            <View style={styles.grid}>
-              {categories.map((category) => (
-                <AppPressable
-                  key={`grid-${category.id}`}
-                  onPress={() => openCategory(category)}
-                  scaleTo={0.97}
-                  style={styles.gridCard}
-                >
-                  <Image
-                    source={category.imageUrl
-                      ? { uri: category.imageUrl }
-                      : dashboardArtworkForCategory(category.name)}
-                    style={styles.gridImage}
-                    resizeMode="cover"
-                  />
-                  <View style={styles.gridBody}>
-                    <AppText variant="label" color={colors.text} numberOfLines={1}>
-                      {category.name}
-                    </AppText>
-                  </View>
-                </AppPressable>
-              ))}
-            </View>
-          </DashboardSection>
         </>
       )}
     </View>
@@ -2626,39 +2326,7 @@ export default function CustomerDashboardScreen({
       tabs={tabs}
     >
       {(tabContent[activeTab] || renderHome)()}
-      <AppModal
-        actions={(
-          <>
-            <AppButton
-              loading={enquirySaving}
-              onPress={submitEnquiry}
-              title="Send enquiry"
-            />
-            <AppButton
-              disabled={enquirySaving}
-              onPress={() => setEnquiryTarget(null)}
-              title="Cancel"
-              variant="outline"
-            />
-          </>
-        )}
-        description="Your message will be sent to the listing owner."
-        icon="message-outline"
-        onClose={() => setEnquiryTarget(null)}
-        title="Send an enquiry"
-        visible={Boolean(enquiryTarget)}
-      >
-        {enquiryError ? <InlineAlert message={enquiryError} variant="error" /> : null}
-        <AppInput
-          label="Message"
-          maxLength={3000}
-          multiline
-          onChangeText={setEnquiryMessage}
-          placeholder="Tell the listing owner what you need."
-          value={enquiryMessage}
-        />
-        <ContactPreferencePicker onChange={setContactPreference} value={contactPreference} />
-      </AppModal>
+
     </DashboardLayout>
   );
 }
@@ -2709,7 +2377,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceMuted,
   },
   listingActions: {
+    flex: 1,
     flexDirection: 'row',
+    alignItems: 'center',
     gap: spacing.sm,
   },
   savedRow: {
@@ -2730,9 +2400,9 @@ const styles = StyleSheet.create({
     gap: spacing.xxs,
   },
   heroWrap: {
-    borderRadius: radii.xl,
+    borderRadius: radii.xxl,
     overflow: 'hidden',
-    ...shadows.md,
+    ...shadows.card,
   },
   heroImage: {
     width: '100%',
@@ -2740,92 +2410,116 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   heroImageRadius: {
-    borderRadius: radii.xl,
+    borderRadius: radii.xxl,
   },
   heroGradient: {
     flex: 1,
     padding: spacing.lg,
     justifyContent: 'space-between',
+    overflow: 'hidden',
+  },
+  heroOrbLarge: {
+    position: 'absolute',
+    top: -70,
+    right: -56,
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    backgroundColor: 'rgba(143, 227, 190, 0.14)',
+  },
+  heroOrbSmall: {
+    position: 'absolute',
+    top: 36,
+    right: 56,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: 1,
+    borderColor: 'rgba(143, 227, 190, 0.34)',
   },
   heroBadge: {
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+    paddingHorizontal: spacing.md,
+    paddingVertical: 5,
     borderRadius: radii.full,
+  },
+  heroBadgeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: radii.pill,
+    backgroundColor: '#8FE3BE',
   },
   heroBottom: {
     gap: spacing.xs,
   },
   heroTitle: {
-    letterSpacing: -0.5,
+    fontSize: 27,
+    lineHeight: 32,
+    fontWeight: '800',
+    letterSpacing: -0.6,
   },
   heroSub: {
-    maxWidth: '88%',
+    maxWidth: '86%',
+    lineHeight: 20,
   },
   heroCtaRow: {
-    marginTop: spacing.xs,
+    marginTop: spacing.sm,
     alignSelf: 'flex-start',
   },
-  categoryRail: {
+  discoveryGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing.sm,
-    paddingRight: spacing.md,
   },
-  discoveryRail: {
-    gap: spacing.sm,
-    paddingRight: spacing.md,
-  },
-  discoveryChip: {
+  discoveryTile: {
+    width: '31%',
+    flexGrow: 1,
     alignItems: 'center',
-    gap: 6,
-    width: 74,
+    gap: spacing.xs + 2,
+    paddingTop: spacing.sm + 4,
+    paddingBottom: spacing.md,
+    paddingHorizontal: spacing.xs,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.surface,
+    ...shadows.soft,
   },
   discoveryIconWrap: {
-    width: 52,
-    height: 52,
-    borderRadius: radii.lg,
-    backgroundColor: colors.primarySoft,
+    width: 54,
+    height: 54,
+    borderRadius: radii.md,
+    backgroundColor: '#F2F6F4',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  categoryCard: {
-    width: 128,
-    height: 158,
-    borderRadius: radii.lg,
-    overflow: 'hidden',
-    ...shadows.sm,
+  discoveryIcon: {
+    width: 40,
+    height: 40,
   },
-  categoryImg: {
-    flex: 1,
-    justifyContent: 'flex-end',
+  discoveryLabel: {
+    fontSize: 11.5,
+    lineHeight: 15,
+    fontWeight: '600',
+    textAlign: 'center',
   },
-  categoryImgRadius: {
-    borderRadius: radii.lg,
-  },
-  categoryGradient: {
-    padding: spacing.sm,
-    paddingTop: spacing.xl,
-  },
-  popularRail: {
-    gap: spacing.md,
-    paddingRight: spacing.md,
-  },
-  recentListings: {
+  homeRail: {
     gap: spacing.sm,
-    paddingRight: spacing.md,
+    paddingRight: spacing.lg,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.sm,
+  },
+  areaRail: {
+    gap: spacing.sm + 2,
+    paddingRight: spacing.lg,
+    paddingTop: spacing.xs,
     paddingBottom: spacing.xs,
-  },
-  recentListingCard: {
-    width: 280,
-  },
-  popularCard: {
-    width: 248,
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: 'hidden',
-    ...shadows.sm,
   },
   filterRail: {
     gap: spacing.xs,
@@ -2866,26 +2560,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     marginTop: 2,
-  },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  gridCard: {
-    width: '48.5%',
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: 'hidden',
-  },
-  gridImage: {
-    width: '100%',
-    height: 108,
-  },
-  gridBody: {
-    padding: spacing.sm,
   },
   detailsCard: {
     backgroundColor: colors.surface,

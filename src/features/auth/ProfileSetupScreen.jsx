@@ -21,6 +21,7 @@ import {
   KeyboardAwareScrollView,
   ListRow,
   ProgressBar,
+  ScreenBackdrop,
   SearchBar,
   StepIndicator,
 } from '../../components/ui';
@@ -204,6 +205,7 @@ export default function ProfileSetupScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <ScreenBackdrop source={require('../../../assets/loginsc.jpg')} />
       <StatusBar style="dark" />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -513,7 +515,7 @@ export default function ProfileSetupScreen() {
                   ? t('flow.setup.finish')
                   : t('common.continue')
               }
-              variant="cta"
+              variant="primary"
             />
           </View>
         </KeyboardAwareScrollView>
