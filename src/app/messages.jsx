@@ -86,7 +86,7 @@ export default function MessagesScreen() {
             <AppPressable
               accessibilityRole="button"
               key={conversation.id}
-              onPress={() => router.push('/conversation', { id: conversation.id })}
+              onPress={() => router.push(`/conversation/${encodeURIComponent(conversation.id)}`)}
               style={styles.card}
             >
               <View style={styles.row}>

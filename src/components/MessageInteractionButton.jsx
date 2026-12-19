@@ -21,7 +21,7 @@ export default function MessageInteractionButton({
       const response = await createConversationRequest(session, contextType, contextId);
       const conversationId = response?.conversation?.id;
       if (!conversationId) throw new Error('Conversation could not be opened.');
-      router.push('/conversation', { id: conversationId });
+      router.push(`/conversation/${encodeURIComponent(conversationId)}`);
     } catch (error) {
       showToast(error?.message || 'Could not open this conversation.', 'error');
     } finally {
