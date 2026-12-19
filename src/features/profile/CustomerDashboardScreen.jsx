@@ -5,11 +5,15 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useAuth } from '../../auth/AuthProvider';
 import {
   AppButton,
-  AppInput,  AppPressable,
+  AppIcon,
+  AppInput,
+  AppPressable,
   AppText,
   Badge,
   DateField,
+  Divider,
   InlineAlert,
+  ListRow,
   LoadingState,
   SearchBar,
 } from '../../components/ui';
@@ -36,13 +40,11 @@ import HomeListingCard from '../marketplace/HomeListingCard';
 import AreaListingCard from '../marketplace/AreaListingCard';
 import {
   DashboardAccountTypeSwitcher,
-  DashboardDetail,
   DashboardGreeting,
   DashboardImageBackdrop,
+  DashboardProfileImage,
   DashboardLayout,
   DashboardModuleCard,
-  DashboardProfileCard,
-  DashboardProfileStatus,
   DashboardSection,
 } from './DashboardUi';
 import { dashboardAssets } from './dashboardAssets';
@@ -168,6 +170,17 @@ const favoriteTypeLabels = {
   business: 'Business',
   business_profile: 'Business',
 };
+
+function formatMemberSince(value) {
+  if (!value) return '';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return '';
+  try {
+    return `Joined ${new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' }).format(parsed)}`;
+  } catch {
+    return '';
+  }
+}
 
 function openFavorite(item) {
   const id = item.listingId || item.id;
@@ -2313,32 +2326,312 @@ export default function CustomerDashboardScreen({
     );
   };
 
-  const renderProfile = () => (
-    <View style={styles.stack}>
-      <DashboardProfileCard
-        asset={profile.profilePhoto}
-        badge="Customer"
-        name={profileName}
-        onEdit={editProfile}
-        subtitle={location || user.email}
-      />
-      <DashboardProfileStatus
-        completion={profileCompletion}
-        onEdit={editProfile}
-        verificationStatus={verificationStatus}
-      />
-      <DashboardSection title="Account Details">
-        <View style={styles.detailsCard}>
-          <DashboardDetail label="Full Name" value={profile.fullName || user.name} />
-          <DashboardDetail label="City" value={profile.city} />
-          <DashboardDetail label="State" value={profile.state} />
-          <DashboardDetail label="Email" value={user.email} />
-          <DashboardDetail label="Phone" value={user.phone} />
+  const renderProfile = () => {
+    const authUser = session?.user || {};
+    const phone = authUser.phone || user.phone || '';
+    const fullName = profile.fullName || user.name || '';
+    const addressLine = [profile.area, profile.city, profile.state, profile.pinCode]
+      .filter(Boolean)
+      .join(', ');
+    const completionValue = Math.max(0, Math.min(100, Number(profileCompletion?.percentage) || 0));
+    const emailVerified = Boolean(authUser.emailVerified);
+    const joinedLabel = formatMemberSince(authUser.createdAt);
+    const trust = verificationStatus === 'verified'
+      ? { label: 'Verified customer', icon: 'shield-check', ink: '#8FE3BE' }
+      : verificationStatus === 'pending'
+        ? { label: 'Verification in review', icon: 'clock-outline', ink: '#F7D9A8' }
+        : emailVerified
+          ? { label: 'Email verified', icon: 'email-check-outline', ink: '#8FE3BE' }
+          : { label: 'Email unverified', icon: 'shield-outline', ink: '#F7D9A8' };
+    const infoRows = [
+      { icon: 'account-outline', label: 'Full name', value: fullName },
+      { icon: 'email-outline', label: 'Email address', value: user.email, verified: emailVerified },
+      { icon: 'phone-outline', label: 'Phone number', value: phone },
+      { icon: 'map-marker-outline', label: 'Location', value: addressLine || location },
+      { icon: 'home-outline', label: 'Full address', value: profile.fullAddress },
+      { icon: 'translate', label: 'Preferred language', value: profile.preferredLanguage },
+    ].filter((row) => row.value);
+    const quickActions = [
+      {
+        key: 'bookings',
+        icon: 'calendar-check-outline',
+        label: 'Service bookings',
+        onPress: () => router.push('/service-bookings?view=customer'),
+      },
+      {
+        key: 'orders',
+        icon: 'package-variant-closed',
+        label: 'Product orders',
+        onPress: () => router.push('/orders'),
+      },
+      {
+        key: 'saved',
+        icon: 'heart-outline',
+        label: 'Saved items',
+        onPress: () => setActiveTab('favorites'),
+      },
+      {
+        key: 'cart',
+        icon: 'cart-outline',
+        label: 'Shopping cart',
+        onPress: () => router.push('/cart'),
+      },
+      {
+        key: 'enquiries',
+        icon: 'message-text-outline',
+        label: 'Enquiries',
+        onPress: () => router.push('/marketplace-enquiries?view=sent'),
+      },
+      {
+        key: 'messages',
+        icon: 'chat-outline',
+        label: 'Messages',
+        onPress: () => router.push('/messages'),
+      },
+    ];
+
+    return (
+      <View style={styles.stack}>
+        <LinearGradient
+          colors={['#072A20', '#0B3B2E', '#14523F']}
+          end={{ x: 1, y: 1 }}
+          start={{ x: 0, y: 0 }}
+          style={styles.profileHero}
+        >
+          <View pointerEvents="none" style={styles.profileHeroOrbTop} />
+          <View pointerEvents="none" style={styles.profileHeroOrbBottom} />
+
+          <View style={styles.profileHeroTop}>
+            <View style={styles.profileRolePill}>
+              <AppIcon color="#8FE3BE" name="account-outline" size={13} />
+              <AppText color="#8FE3BE" variant="overline">Customer account</AppText>
+            </View>
+            <View style={styles.profileTrustPill}>
+              <AppIcon color={trust.ink} name={trust.icon} size={13} />
+              <AppText color={trust.ink} variant="micro">{trust.label}</AppText>
+            </View>
+          </View>
+
+          <View style={styles.profileHeroIdentity}>
+            <View style={styles.profileAvatarWrap}>
+              <DashboardProfileImage
+                asset={profile.profilePhoto}
+                icon="account-outline"
+                name={profileName}
+                size={88}
+                style={styles.profileAvatar}
+              />
+              <AppPressable
+                accessibilityLabel="Edit profile photo"
+                accessibilityRole="button"
+                onPress={editProfile}
+                style={styles.profileAvatarEdit}
+              >
+                <AppIcon color={colors.primary} name="camera-outline" size={15} />
+              </AppPressable>
+            </View>
+            <AppText
+              color={colors.inverse}
+              numberOfLines={1}
+              style={styles.profileHeroName}
+              variant="h2"
+            >
+              {profileName}
+            </AppText>
+            <View style={styles.profileHeroEmailRow}>
+              <AppIcon color="rgba(255,255,255,0.72)" name="email-outline" size={13} />
+              <AppText
+                color="rgba(255,255,255,0.84)"
+                numberOfLines={1}
+                style={styles.profileHeroEmail}
+                variant="footnote"
+              >
+                {user.email}
+              </AppText>
+            </View>
+            {location || joinedLabel ? (
+              <View style={styles.profileHeroChips}>
+                {location ? (
+                  <View style={styles.profileHeroChip}>
+                    <AppIcon color="#8FE3BE" name="map-marker-outline" size={13} />
+                    <AppText
+                      color={colors.inverse}
+                      numberOfLines={1}
+                      style={styles.profileHeroChipText}
+                      variant="caption"
+                    >
+                      {location}
+                    </AppText>
+                  </View>
+                ) : null}
+                {joinedLabel ? (
+                  <View style={styles.profileHeroChip}>
+                    <AppIcon color="#8FE3BE" name="calendar-blank-outline" size={13} />
+                    <AppText color={colors.inverse} variant="caption">{joinedLabel}</AppText>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+
+          <View style={styles.profileReadyRow}>
+            <View style={styles.profileReadyIcon}>
+              <AppIcon
+                color={colors.primary}
+                name={completionValue >= 100 ? 'check' : 'account-edit-outline'}
+                size={13}
+              />
+            </View>
+            <View style={styles.profileReadyCopy}>
+              <AppText color={colors.inverse} variant="label">
+                {completionValue >= 100 ? 'Profile complete' : `Profile ${completionValue}% complete`}
+              </AppText>
+              <AppText color="rgba(255,255,255,0.72)" variant="caption">
+                {completionValue >= 100
+                  ? 'Your details are up to date and ready for bookings.'
+                  : 'Finish the remaining details so providers and shops can serve you faster.'}
+              </AppText>
+            </View>
+          </View>
+
+          <AppButton
+            fullWidth
+            icon="account-edit-outline"
+            onPress={editProfile}
+            title="Edit profile"
+            variant="white"
+          />
+        </LinearGradient>
+
+        <View style={styles.profileSection}>
+          <View style={styles.profileSectionHead}>
+            <View style={styles.profileSectionCopy}>
+              <AppText variant="h4">Quick actions</AppText>
+              <AppText color={colors.muted} variant="caption">
+                Bookings, orders, saved items and more
+              </AppText>
+            </View>
+          </View>
+          <View style={styles.profileActionsGrid}>
+            {quickActions.map((action) => (
+              <AppPressable
+                key={action.key}
+                accessibilityLabel={action.label}
+                accessibilityRole="button"
+                onPress={action.onPress}
+                style={styles.profileActionTile}
+              >
+                <View style={styles.profileActionIcon}>
+                  <AppIcon color={colors.primary} name={action.icon} size={21} />
+                </View>
+                <AppText
+                  color={colors.text}
+                  numberOfLines={2}
+                  style={styles.profileActionLabel}
+                  variant="caption"
+                >
+                  {action.label}
+                </AppText>
+              </AppPressable>
+            ))}
+          </View>
         </View>
-      </DashboardSection>
-      <DashboardAccountTypeSwitcher currentRole="customer" />
-    </View>
-  );
+
+        <View style={styles.profileSection}>
+          <View style={styles.profileSectionHead}>
+            <View style={styles.profileSectionCopy}>
+              <AppText variant="h4">Personal information</AppText>
+              <AppText color={colors.muted} variant="caption">
+                Used for bookings, orders and enquiries
+              </AppText>
+            </View>
+            <AppPressable
+              accessibilityLabel="Edit personal information"
+              accessibilityRole="button"
+              onPress={editProfile}
+              style={styles.profileEditChip}
+            >
+              <AppIcon color={colors.primary} name="pencil-outline" size={13} />
+              <AppText color={colors.primary} variant="label">Edit</AppText>
+            </AppPressable>
+          </View>
+          <View style={styles.profileInfoCard}>
+            {infoRows.map((row, index) => (
+              <View
+                key={row.label}
+                style={[
+                  styles.profileInfoRow,
+                  index < infoRows.length - 1 && styles.profileInfoRowBorder,
+                ]}
+              >
+                <View style={styles.profileInfoIcon}>
+                  <AppIcon color={colors.primary} name={row.icon} size={17} />
+                </View>
+                <View style={styles.profileInfoCopy}>
+                  <AppText color={colors.muted} variant="caption">{row.label}</AppText>
+                  <View style={styles.profileInfoValueRow}>
+                    <AppText
+                      color={colors.text}
+                      style={styles.profileInfoValue}
+                      variant="bodyStrong"
+                    >
+                      {row.value}
+                    </AppText>
+                    {row.verified ? (
+                      <AppIcon
+                        color={colors.success}
+                        name="check-decagram"
+                        size={15}
+                      />
+                    ) : null}
+                  </View>
+                </View>
+              </View>
+            ))}
+          </View>
+        </View>
+
+        <View style={styles.profileSection}>
+          <View style={styles.profileSectionHead}>
+            <View style={styles.profileSectionCopy}>
+              <AppText variant="h4">Account &amp; preferences</AppText>
+              <AppText color={colors.muted} variant="caption">
+                Alerts and display options for your account
+              </AppText>
+            </View>
+          </View>
+          <View style={styles.profileMenuCard}>
+            <ListRow
+              chevron
+              description="Booking, order and message alerts"
+              icon="bell-ring-outline"
+              onPress={() => router.push('/notification-settings')}
+              style={styles.profileMenuRow}
+              title="Notification settings"
+            />
+            <Divider inset={68} />
+            <ListRow
+              chevron
+              description="Change the language used in the app"
+              icon="translate"
+              onPress={() => router.push('/language')}
+              right={
+                profile.preferredLanguage ? (
+                  <AppText color={colors.muted} numberOfLines={1} variant="caption">
+                    {profile.preferredLanguage}
+                  </AppText>
+                ) : null
+              }
+              style={styles.profileMenuRow}
+              title="Language & region"
+            />
+          </View>
+        </View>
+
+        <DashboardAccountTypeSwitcher currentRole="customer" />
+      </View>
+    );
+  };
 
   const tabContent = {
     home: renderHome,
@@ -2610,11 +2903,251 @@ const styles = StyleSheet.create({
     gap: 4,
     marginTop: 2,
   },
-  detailsCard: {
-    backgroundColor: colors.surface,
+  profileHero: {
+    overflow: 'hidden',
+    gap: spacing.md,
+    padding: spacing.lg,
+    borderRadius: radii.xxl,
+    ...shadows.brand,
+  },
+  profileHeroOrbTop: {
+    position: 'absolute',
+    top: -70,
+    right: -50,
+    width: 190,
+    height: 190,
+    borderRadius: 95,
+    backgroundColor: 'rgba(143, 227, 190, 0.10)',
+  },
+  profileHeroOrbBottom: {
+    position: 'absolute',
+    bottom: -90,
+    left: -60,
+    width: 200,
+    height: 200,
+    borderRadius: 100,
+    backgroundColor: 'rgba(143, 227, 190, 0.07)',
+  },
+  profileHeroTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  profileRolePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(143, 227, 190, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(143, 227, 190, 0.25)',
+  },
+  profileTrustPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(255, 255, 255, 0.10)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  profileHeroIdentity: {
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingTop: spacing.xxs,
+  },
+  profileAvatarWrap: {
+    position: 'relative',
+    marginBottom: spacing.xs,
+  },
+  profileAvatar: {
+    borderRadius: 44,
+    borderWidth: 3,
+    borderColor: 'rgba(143, 227, 190, 0.55)',
+    backgroundColor: colors.primarySoft,
+  },
+  profileAvatarEdit: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#8FE3BE',
+    borderWidth: 2,
+    borderColor: '#0B3B2E',
+  },
+  profileHeroName: {
+    textAlign: 'center',
+    fontWeight: '700',
+  },
+  profileHeroEmailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    maxWidth: '100%',
+  },
+  profileHeroEmail: {
+    flexShrink: 1,
+  },
+  profileHeroChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    marginTop: spacing.xs,
+  },
+  profileHeroChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    maxWidth: '100%',
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 5,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(255, 255, 255, 0.10)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  profileHeroChipText: {
+    flexShrink: 1,
+  },
+  profileReadyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.sm + 2,
+    borderRadius: radii.md,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.10)',
+  },
+  profileReadyIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#8FE3BE',
+  },
+  profileReadyCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  profileSection: {
+    gap: spacing.sm,
+  },
+  profileSectionHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.xxs,
+  },
+  profileSectionCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  profileEditChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 1,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+  },
+  profileActionsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  profileActionTile: {
+    flexGrow: 1,
+    flexBasis: '30%',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.md,
     borderRadius: radii.lg,
     borderWidth: 1,
     borderColor: colors.border,
+    backgroundColor: colors.surface,
+    ...shadows.soft,
+  },
+  profileActionIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primarySoft,
+  },
+  profileActionLabel: {
+    textAlign: 'center',
+  },
+  profileInfoCard: {
     paddingHorizontal: spacing.md,
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    ...shadows.soft,
+  },
+  profileInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm + 2,
+    paddingVertical: spacing.sm + 2,
+  },
+  profileInfoRowBorder: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.divider,
+  },
+  profileInfoIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primarySoft,
+  },
+  profileInfoCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
+  profileInfoValueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  profileInfoValue: {
+    flexShrink: 1,
+  },
+  profileMenuCard: {
+    padding: spacing.xs,
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    ...shadows.soft,
+  },
+  profileMenuRow: {
+    minHeight: 58,
+    paddingVertical: spacing.sm,
   },
 });
