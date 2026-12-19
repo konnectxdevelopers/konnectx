@@ -18,7 +18,11 @@ function devServerHost() {
 }
 
 function resolveApiBaseUrl() {
-  const configured = (process.env.EXPO_PUBLIC_API_URL || '')
+  const configured = (
+    process.env.EXPO_PUBLIC_API_URL ||
+    Constants.expoConfig?.extra?.apiUrl ||
+    ''
+  )
     .trim()
     .replace(/\/+$/, '');
 

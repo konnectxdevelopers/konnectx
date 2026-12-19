@@ -58,6 +58,7 @@ import {
   FilterGroup,
 } from './ExploreFilters';
 import useResponsive from '../../theme/useResponsive';
+import { useLocale } from '../../i18n/LocaleProvider';
 
 const tabs = [
   { key: 'home', label: 'Home', icon: 'home-outline', activeIcon: 'home' },
@@ -199,6 +200,11 @@ export default function CustomerDashboardScreen({
   onRefresh,
   error,
 }) {
+  const { t } = useLocale();
+  const localizedTabs = tabs.map((tab) => ({
+    ...tab,
+    label: t(`customer.tabs.${tab.key}`),
+  }));
   const [activeTab, setActiveTab] = useState('home');
   const [searchText, setSearchText] = useState('');
   const [submittedSearch, setSubmittedSearch] = useState('');
@@ -1745,28 +1751,28 @@ export default function CustomerDashboardScreen({
       return (
         <DashboardSection
           key={`home-area-${section.key}`}
-          actionLabel="Explore"
+          actionLabel={t('customer.explore')}
           onAction={() => {
             setActiveSection(section.key);
             setActiveTab('explore');
           }}
-          subtitle={section.subtitle}
-          title={section.title}
+          subtitle={t(`customer.homeAreas.${section.key}.subtitle`, {})}
+          title={t(`customer.homeAreas.${section.key}.title`, {})}
         >
           {area.loading && !area.items.length ? (
-            <LoadingState message={section.loadingMessage} />
+            <LoadingState message={t(`customer.homeAreas.${section.key}.loading`, {})} />
           ) : null}
           {area.error ? <InlineAlert message={area.error} variant="error" /> : null}
           {!area.loading && !area.error && !area.items.length ? (
             <DashboardModuleCard
-              actionLabel={`Explore ${section.title}`}
+              actionLabel={t('customer.explore')}
               icon={section.icon}
               onAction={() => {
                 setActiveSection(section.key);
                 setActiveTab('explore');
               }}
-              subtitle={section.emptySubtitle}
-              title={section.emptyTitle}
+              subtitle={t(`customer.homeAreas.${section.key}.emptySubtitle`, {})}
+              title={t(`customer.homeAreas.${section.key}.emptyTitle`, {})}
             />
           ) : null}
           {area.items.length ? (
@@ -1812,26 +1818,25 @@ export default function CustomerDashboardScreen({
           <View style={styles.heroBadge}>
             <View style={styles.heroBadgeDot} />
             <AppText color={colors.inverse} variant="overline">
-              KonnectX Marketplace
+              {t('customer.marketplaceBadge')}
             </AppText>
           </View>
           <View style={styles.heroBottom}>
             <AppText color={colors.inverse} style={styles.heroTitle}>
-              Everything you need, in one place
+              {t('customer.heroTitle')}
             </AppText>
             <AppText
               color="rgba(255, 255, 255, 0.86)"
               style={styles.heroSub}
               variant="body"
             >
-              Book trusted services, shop local products, hire experts and find
-              your next opportunity.
+              {t('customer.heroText')}
             </AppText>
             <View style={styles.heroCtaRow}>
               <AppButton
                 onPress={openServices}
                 size="sm"
-                title="Explore services"
+                title={t('customer.exploreServices')}
                 variant="primary"
               />
             </View>
@@ -1848,22 +1853,22 @@ export default function CustomerDashboardScreen({
         location={location}
         name={profileName}
         onAvatarPress={() => setActiveTab('profile')}
-        subtitle="Welcome back"
+        subtitle={t('customer.welcomeBack')}
       />
       {renderSearch()}
       {renderEditorialHero()}
 
       <DashboardSection
-        actionLabel="See all"
+        actionLabel={t('customer.seeAll')}
         onAction={() => setActiveTab('explore')}
-        subtitle="Explore every marketplace area"
-        title="Discover"
+        subtitle={t('customer.exploreEveryArea')}
+        title={t('customer.discover')}
       >
         <View style={styles.discoveryGrid}>
           {discoverySections.map((sec) => (
             <AppPressable
               key={`discover-${sec.key}`}
-              accessibilityLabel={sec.label}
+              accessibilityLabel={t(`customer.discovery.${sec.key}`)}
               accessibilityRole="button"
               onPress={() => {
                 setActiveSection(sec.key);
@@ -1887,7 +1892,7 @@ export default function CustomerDashboardScreen({
                 style={styles.discoveryLabel}
                 variant="caption"
               >
-                {sec.label}
+                {t(`customer.discovery.${sec.key}`)}
               </AppText>
             </AppPressable>
           ))}
@@ -1895,20 +1900,20 @@ export default function CustomerDashboardScreen({
       </DashboardSection>
 
       <DashboardSection
-        actionLabel="Explore"
+        actionLabel={t('customer.explore')}
         onAction={() => setActiveTab('explore')}
-        subtitle="Newly published by service providers"
-        title="Available Services"
+        subtitle={t('customer.newlyPublished')}
+        title={t('customer.availableServices')}
       >
-        {servicesLoading ? <LoadingState message="Loading services..." /> : null}
+        {servicesLoading ? <LoadingState message={t('customer.loadingServices')} /> : null}
         {servicesError ? <InlineAlert message={servicesError} variant="error" /> : null}
         {!servicesLoading && !servicesError && !liveServices.length ? (
           <DashboardModuleCard
-            actionLabel="Explore categories"
+            actionLabel={t('customer.exploreCategories')}
             icon="briefcase-search-outline"
             onAction={() => setActiveTab('explore')}
-            subtitle="Published service listings will appear here."
-            title="No services available yet"
+            subtitle={t('customer.noServicesSubtitle')}
+            title={t('customer.noServicesAvailable')}
           />
         ) : null}
         {liveServices.length ? renderPopularServices() : null}
@@ -1973,7 +1978,10 @@ export default function CustomerDashboardScreen({
       {renderSearch()}
       <ExploreAreaSwitcher
         onChange={setActiveSection}
-        sections={exploreSections}
+        sections={exploreSections.map((section) => ({
+          ...section,
+          label: t(`customer.exploreSections.${section.key}`),
+        }))}
         value={activeSection}
       />
       {exploreCategoryMeta ? (
@@ -2221,35 +2229,35 @@ export default function CustomerDashboardScreen({
 
   const renderBookings = () => (
     <View style={styles.stack}>
-      <DashboardSection subtitle="Requested, upcoming, and past appointments" title="Your Bookings">
+      <DashboardSection subtitle={t('customer.bookingsSubtitle')} title={t('customer.yourBookings')}>
         <DashboardModuleCard
-          actionLabel="View bookings"
+          actionLabel={t('customer.viewBookings')}
           icon="calendar-check-outline"
           onAction={() => router.push('/service-bookings?view=customer')}
           singleLineTitle
-          subtitle="Track provider confirmation, appointment times, and changes to your service bookings."
-          title="Manage service bookings"
+          subtitle={t('customer.manageBookingsHint')}
+          title={t('customer.manageBookings')}
         />
       </DashboardSection>
-      <DashboardSection subtitle="Product purchases and order status" title="Shopping Orders">
+      <DashboardSection subtitle={t('customer.shoppingOrdersSubtitle')} title={t('customer.shoppingOrders')}>
         <DashboardModuleCard
-          actionLabel="View orders"
+          actionLabel={t('customer.viewOrders')}
           icon="package-variant-closed"
           onAction={() => router.push('/orders')}
           singleLineTitle
-          subtitle="Review order items, seller updates, and payment status."
-          title="Your product orders"
+          subtitle={t('customer.productOrdersHint')}
+          title={t('customer.yourProductOrders')}
         />
       </DashboardSection>
       <AppButton
         icon="cart-outline"
         onPress={() => router.push('/cart')}
-        title="Open shopping cart"
+        title={t('customer.openCart')}
         variant="outline"
       />
       <AppButton
         onPress={() => router.push('/marketplace-enquiries?view=sent')}
-        title="Review sent enquiries"
+        title={t('customer.sentEnquiries')}
         variant="outline"
       />
     </View>
@@ -2265,7 +2273,7 @@ export default function CustomerDashboardScreen({
 
     return (
       <View style={styles.stack}>
-        <DashboardSection subtitle="Items you saved across the marketplace" title="Saved">
+        <DashboardSection subtitle={t('customer.savedSubtitle')} title={t('customer.saved')}>
           {favoriteError ? <InlineAlert message={favoriteError} variant="error" /> : null}
           {Object.entries(groups).map(([type, items]) => (
             <View key={type} style={styles.favoriteGroup}>
@@ -2281,23 +2289,23 @@ export default function CustomerDashboardScreen({
                     style={styles.savedCopy}
                   >
                     <AppText variant="label" color={colors.text} numberOfLines={1}>
-                      {item.title || 'Saved item'}
+                      {item.title || t('customer.savedItem')}
                     </AppText>
                     <View style={styles.savedMetaRow}>
                       <View style={styles.savedTypePill}>
                         <AppText color={colors.primary} variant="micro">
-                          {favoriteTypeLabels[item.type] || 'Listing'}
+                          {favoriteTypeLabels[item.type] || t('customer.listing')}
                         </AppText>
                       </View>
                       <AppText variant="caption" color={item.isAvailable ? colors.muted : colors.warning}>
-                        {item.isAvailable ? 'Available' : 'Currently unavailable'}
+                        {item.isAvailable ? t('customer.available') : t('customer.unavailable')}
                       </AppText>
                     </View>
                   </AppPressable>
                   <AppButton
                     onPress={() => toggleFavorite(item.type, item.id)}
                     size="sm"
-                    title="Remove"
+                    title={t('customer.remove')}
                     variant="outline"
                   />
                 </View>
@@ -2306,11 +2314,11 @@ export default function CustomerDashboardScreen({
           ))}
           {!favorites.length ? (
             <DashboardModuleCard
-              actionLabel="Explore marketplace"
+              actionLabel={t('customer.exploreMarketplace')}
               icon="heart-outline"
               onAction={() => setActiveTab('explore')}
-              subtitle="Save services, products, professionals, jobs, projects, and businesses."
-              title="No saved items yet"
+              subtitle={t('customer.saveHint')}
+              title={t('customer.noSavedItems')}
             />
           ) : null}
           {favoritePagination?.hasMore ? (
@@ -2337,55 +2345,55 @@ export default function CustomerDashboardScreen({
     const emailVerified = Boolean(authUser.emailVerified);
     const joinedLabel = formatMemberSince(authUser.createdAt);
     const trust = verificationStatus === 'verified'
-      ? { label: 'Verified customer', icon: 'shield-check', ink: '#8FE3BE' }
+      ? { label: t('customer.verifiedCustomer'), icon: 'shield-check', ink: '#8FE3BE' }
       : verificationStatus === 'pending'
-        ? { label: 'Verification in review', icon: 'clock-outline', ink: '#F7D9A8' }
+        ? { label: t('customer.verificationReview'), icon: 'clock-outline', ink: '#F7D9A8' }
         : emailVerified
-          ? { label: 'Email verified', icon: 'email-check-outline', ink: '#8FE3BE' }
-          : { label: 'Email unverified', icon: 'shield-outline', ink: '#F7D9A8' };
+          ? { label: t('customer.emailVerified'), icon: 'email-check-outline', ink: '#8FE3BE' }
+          : { label: t('customer.emailUnverified'), icon: 'shield-outline', ink: '#F7D9A8' };
     const infoRows = [
-      { icon: 'account-outline', label: 'Full name', value: fullName },
-      { icon: 'email-outline', label: 'Email address', value: user.email, verified: emailVerified },
-      { icon: 'phone-outline', label: 'Phone number', value: phone },
-      { icon: 'map-marker-outline', label: 'Location', value: addressLine || location },
-      { icon: 'home-outline', label: 'Full address', value: profile.fullAddress },
-      { icon: 'translate', label: 'Preferred language', value: profile.preferredLanguage },
+      { icon: 'account-outline', label: t('customer.profileFullName'), value: fullName },
+      { icon: 'email-outline', label: t('customer.emailAddress'), value: user.email, verified: emailVerified },
+      { icon: 'phone-outline', label: t('customer.phoneNumber'), value: phone },
+      { icon: 'map-marker-outline', label: t('customer.location'), value: addressLine || location },
+      { icon: 'home-outline', label: t('customer.fullAddress'), value: profile.fullAddress },
+      { icon: 'translate', label: t('customer.preferredLanguage'), value: profile.preferredLanguage },
     ].filter((row) => row.value);
     const quickActions = [
       {
         key: 'bookings',
         icon: 'calendar-check-outline',
-        label: 'Service bookings',
+        label: t('customer.serviceBookings'),
         onPress: () => router.push('/service-bookings?view=customer'),
       },
       {
         key: 'orders',
         icon: 'package-variant-closed',
-        label: 'Product orders',
+        label: t('customer.productOrders'),
         onPress: () => router.push('/orders'),
       },
       {
         key: 'saved',
         icon: 'heart-outline',
-        label: 'Saved items',
+        label: t('customer.savedItems'),
         onPress: () => setActiveTab('favorites'),
       },
       {
         key: 'cart',
         icon: 'cart-outline',
-        label: 'Shopping cart',
+        label: t('customer.shoppingCart'),
         onPress: () => router.push('/cart'),
       },
       {
         key: 'enquiries',
         icon: 'message-text-outline',
-        label: 'Enquiries',
+        label: t('customer.enquiries'),
         onPress: () => router.push('/marketplace-enquiries?view=sent'),
       },
       {
         key: 'messages',
         icon: 'chat-outline',
-        label: 'Messages',
+        label: t('customer.messages'),
         onPress: () => router.push('/messages'),
       },
     ];
@@ -2404,7 +2412,7 @@ export default function CustomerDashboardScreen({
           <View style={styles.profileHeroTop}>
             <View style={styles.profileRolePill}>
               <AppIcon color="#8FE3BE" name="account-outline" size={13} />
-              <AppText color="#8FE3BE" variant="overline">Customer account</AppText>
+              <AppText color="#8FE3BE" variant="overline">{t('customer.account')}</AppText>
             </View>
             <View style={styles.profileTrustPill}>
               <AppIcon color={trust.ink} name={trust.icon} size={13} />
@@ -2422,7 +2430,7 @@ export default function CustomerDashboardScreen({
                 style={styles.profileAvatar}
               />
               <AppPressable
-                accessibilityLabel="Edit profile photo"
+                accessibilityLabel={t('customer.editProfilePhoto')}
                 accessibilityRole="button"
                 onPress={editProfile}
                 style={styles.profileAvatarEdit}
@@ -2484,12 +2492,12 @@ export default function CustomerDashboardScreen({
             </View>
             <View style={styles.profileReadyCopy}>
               <AppText color={colors.inverse} variant="label">
-                {completionValue >= 100 ? 'Profile complete' : `Profile ${completionValue}% complete`}
+                {completionValue >= 100 ? t('customer.profileComplete') : t('customer.profilePercentComplete', { percent: completionValue })}
               </AppText>
               <AppText color="rgba(255,255,255,0.72)" variant="caption">
                 {completionValue >= 100
-                  ? 'Your details are up to date and ready for bookings.'
-                  : 'Finish the remaining details so providers and shops can serve you faster.'}
+                  ? t('customer.profileReady')
+                  : t('customer.profileFinish')}
               </AppText>
             </View>
           </View>
@@ -2648,8 +2656,8 @@ export default function CustomerDashboardScreen({
       onRefresh={refreshMarketplace}
       onTabChange={setActiveTab}
       refreshing={refreshing}
-      roleTitle="Customer"
-      tabs={tabs}
+      roleTitle={t('customer.roleTitle')}
+      tabs={localizedTabs}
     >
       {(tabContent[activeTab] || renderHome)()}
 
@@ -2748,7 +2756,7 @@ const styles = StyleSheet.create({
   },
   heroImage: {
     width: '100%',
-    height: 224,
+    height: 270,
     justifyContent: 'space-between',
   },
   heroImageRadius: {
@@ -2757,7 +2765,8 @@ const styles = StyleSheet.create({
   heroGradient: {
     flex: 1,
     padding: spacing.lg,
-    justifyContent: 'space-between',
+    paddingBottom: spacing.lg,
+    justifyContent: 'flex-start',
     overflow: 'hidden',
   },
   heroOrbLarge: {
@@ -2798,20 +2807,25 @@ const styles = StyleSheet.create({
     backgroundColor: '#8FE3BE',
   },
   heroBottom: {
-    gap: spacing.xs,
+    gap: 5,
+    marginTop: 18,
   },
   heroTitle: {
-    fontSize: 27,
-    lineHeight: 32,
+    fontSize: 24,
+    lineHeight: 36,
     fontWeight: '800',
     letterSpacing: -0.6,
+    includeFontPadding: true,
+    textAlignVertical: 'center',
+    paddingTop: 2,
+    paddingBottom: 2,
   },
   heroSub: {
     maxWidth: '86%',
-    lineHeight: 20,
+    lineHeight: 23,
   },
   heroCtaRow: {
-    marginTop: spacing.sm,
+    marginTop: 6,
     alignSelf: 'flex-start',
   },
   discoveryGrid: {

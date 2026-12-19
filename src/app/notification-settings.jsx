@@ -32,7 +32,7 @@ function projectId() {
 
 export default function NotificationSettingsScreen() {
   const { session } = useAuth();
-  const androidExpoGo = Platform.OS === 'android' && isRunningInExpoGo();
+  const runningInExpoGo = isRunningInExpoGo();
   const [preferences, setPreferences] = useState([]);
   const [channels, setChannels] = useState({ emailAvailable: false, pushAvailable: false });
   const [devices, setDevices] = useState([]);
@@ -101,8 +101,8 @@ export default function NotificationSettingsScreen() {
 
   const enablePushForUser = async () => {
     if (Platform.OS === 'web') throw new Error('Push notifications are available in the mobile app only.');
-    if (androidExpoGo) {
-      throw new Error('Remote push notifications on Android require a development build.');
+    if (runningInExpoGo) {
+      throw new Error('Remote push notifications require a development build. Expo Go is not supported.');
     }
     if (!channels.pushAvailable || !projectId()) {
       throw new Error('Push notifications need the app EAS project ID and server Expo push configuration.');
@@ -146,8 +146,18 @@ export default function NotificationSettingsScreen() {
     }
   };
 
+  const reactivateDevice = async () => {
+    setError(null);
+    try {
+      await enablePushForUser();
+      await loadSettings();
+    } catch (requestError) {
+      setError(requestError?.message || 'Could not reactivate this device.');
+    }
+  };
+
   const pushSetupAvailable = channels.pushAvailable && Boolean(projectId()) &&
-    Platform.OS !== 'web' && !androidExpoGo;
+    Platform.OS !== 'web' && !runningInExpoGo;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -165,8 +175,8 @@ export default function NotificationSettingsScreen() {
             <InlineAlert
               message={Platform.OS === 'web'
                 ? 'Push notifications are available in the native mobile app.'
-                  : androidExpoGo
-                    ? 'Remote push notifications on Android require a development build. Expo Go does not support them.'
+                  : runningInExpoGo
+                    ? 'Remote push notifications require a development build. Expo Go does not support them.'
                     : 'Push is not configured yet. Add the EAS project ID and Expo push server settings to enable it.'}
               variant="warning"
             />
@@ -200,12 +210,13 @@ export default function NotificationSettingsScreen() {
                   <AppText color={colors.muted} variant="caption">
                     {pushSetupAvailable
                       ? 'Show important updates when you are away'
-                      : androidExpoGo ? 'Requires a development build' : 'Not configured'}
+                      : runningInExpoGo ? 'Requires a development build' : 'Not configured'}
                   </AppText>
                 </View>
                 <Switch
                   accessibilityLabel={`${item.label} push notifications`}
-                  disabled={!pushSetupAvailable || savingCategory === `${item.category}:push` || pushBusy}
+                  disabled={(item.pushEnabled ? false : !pushSetupAvailable) ||
+                    savingCategory === `${item.category}:push` || pushBusy}
                   onValueChange={(enabled) => updatePreference(item, 'push', enabled)}
                   value={item.pushEnabled}
                   trackColor={{ true: colors.primary }}
@@ -233,7 +244,16 @@ export default function NotificationSettingsScreen() {
                     title="Remove"
                     variant="outline"
                   />
-                ) : null}
+                ) : (
+                  <AppButton
+                    disabled={!pushSetupAvailable || pushBusy}
+                    loading={pushBusy}
+                    onPress={reactivateDevice}
+                    size="sm"
+                    title="Reactivate"
+                    variant="outline"
+                  />
+                )}
               </View>
             ))}
           </View>

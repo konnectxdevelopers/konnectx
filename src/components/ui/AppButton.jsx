@@ -165,7 +165,11 @@ export default function AppButton({
             numberOfLines={1}
             style={[
               styles.label,
-              { color: tone.textColor, fontSize: sizeToken.fontSize },
+              {
+                color: tone.textColor,
+                fontSize: sizeToken.fontSize,
+                lineHeight: sizeToken.fontSize + 6,
+              },
               textStyle,
             ]}
             variant="label"
@@ -186,7 +190,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    overflow: 'hidden',
   },
   fullWidth: {
     width: '100%',

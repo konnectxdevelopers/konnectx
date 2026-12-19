@@ -216,10 +216,10 @@ export default function ProfileScreen() {
           <ProgressBar style={styles.progress} value={completionPercentage} />
           <AppText variant="caption" color={colors.muted}>
             {verificationStatus === 'pending'
-              ? 'Your profile is pending verification.'
+              ? t('flow.profile.verificationPending')
               : profileStatus === 'complete'
-                ? 'Your required profile details are complete.'
-                : 'Complete and save the required profile details to continue.'}
+                ? t('flow.profile.detailsComplete')
+                : t('flow.profile.completeToContinue')}
           </AppText>
           {profileStatus !== 'complete' ? (
             <AppButton
@@ -237,13 +237,13 @@ export default function ProfileScreen() {
         <AppCard padding="lg" style={styles.card} variant="outlined">
           <AppText variant="subtitle">{t('flow.profile.accountTypes')}</AppText>
           <AppText variant="caption" color={colors.muted}>
-            Choose Customer, Professional, Business, or Hiring. Your saved profiles stay on this account.
+            {t('flow.profile.accountTypesHint')}
           </AppText>
           <AppButton
             fullWidth
             onPress={() => router.replace('/home')}
             style={styles.completionAction}
-            title="Select account type"
+            title={t('flow.profile.selectAccountType')}
             variant="outline"
           />
         </AppCard>
