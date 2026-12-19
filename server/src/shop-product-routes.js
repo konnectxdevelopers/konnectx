@@ -985,6 +985,7 @@ async function hydrateProducts(pool, config, rows, {
       coverImage: cover?.url || null,
       shop: includeShopDetails ? {
         businessUserId: r.seller_user_id,
+        listingId: r.business_listing_id || null,
         businessName,
         storeDisplayName: shopSettings.storeDisplayName || businessName,
         verificationStatus: r.verification_status || 'pending',

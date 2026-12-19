@@ -473,6 +473,7 @@ export function DashboardModuleCard({
   actionLabel,
   onAction,
   compact = false,
+  singleLineTitle = false,
 }) {
   const body = description || subtitle;
 
@@ -519,6 +520,42 @@ export function DashboardModuleCard({
             />
           ) : null}
         </View>
+      </View>
+    );
+  }
+
+  if (singleLineTitle) {
+    return (
+      <View style={[styles.moduleLight, styles.moduleLightStacked, compact && styles.moduleLightCompact]}>
+        <View style={styles.moduleLightTop}>
+          <View style={styles.moduleLightIcon}>
+            <AppIcon color={colors.primary} name={icon} size={20} />
+          </View>
+          <View style={[styles.moduleLightCopy, styles.moduleLightCopyStacked]}>
+            {eyebrow ? (
+              <AppText color={colors.cta} variant="overline">
+                {eyebrow}
+              </AppText>
+            ) : null}
+            <AppText numberOfLines={1} style={styles.moduleLightTitleOneLine} variant="headline">
+              {title}
+            </AppText>
+            {body ? (
+              <AppText color={colors.muted} numberOfLines={3} variant="caption">
+                {body}
+              </AppText>
+            ) : null}
+          </View>
+        </View>
+        {actionLabel && onAction ? (
+          <AppButton
+            fullWidth
+            onPress={onAction}
+            size="sm"
+            title={actionLabel}
+            variant="secondary"
+          />
+        ) : null}
       </View>
     );
   }
@@ -1168,6 +1205,26 @@ const styles = StyleSheet.create({
   },
   moduleLightCompact: {
     padding: spacing.md,
+  },
+  moduleLightStacked: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    flexWrap: 'nowrap',
+    gap: spacing.sm,
+  },
+  moduleLightTop: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  moduleLightCopyStacked: {
+    flex: 1,
+    minWidth: 0,
+  },
+  moduleLightTitleOneLine: {
+    fontWeight: '700',
+    letterSpacing: -0.2,
   },
   moduleLightIcon: {
     width: 44,

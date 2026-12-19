@@ -20,9 +20,16 @@ export function formatProductPrice(price, currency = 'INR') {
   return `${symbol}${amount.toLocaleString('en-IN')}`;
 }
 
-export default function ProductCard({ product, onPress, horizontal = false, actions = null }) {
+export default function ProductCard({
+  product,
+  onPress,
+  horizontal = false,
+  compact = false,
+  actions = null,
+}) {
   const [imageFailed, setImageFailed] = useState(false);
   const stock = stockLabel(product);
+  const hasComparePrice = Boolean(product.compareAtPrice && product.compareAtPrice > product.price);
   const activeVariants = (product.variants || []).filter((v) => v.isActive !== false);
   const shopName =
     product.shop?.storeDisplayName ||
@@ -33,39 +40,64 @@ export default function ProductCard({ product, onPress, horizontal = false, acti
   const imageUri = !imageFailed && (product.coverImage || product.images?.[0] || null);
 
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, compact && styles.cardCompact]}>
       <AppPressable
         accessibilityRole="button"
         onPress={onPress}
         scaleTo={0.985}
-        style={[styles.cardPress, horizontal && styles.cardHorizontal]}
+        style={[styles.cardPress, horizontal && !compact && styles.cardHorizontal]}
       >
-        <View style={[styles.mediaWrap, horizontal && styles.mediaHorizontal]}>
+        <View
+          style={[
+            styles.mediaWrap,
+            compact && styles.mediaCompact,
+            horizontal && !compact && styles.mediaHorizontal,
+          ]}
+        >
         {imageUri ? (
           <Image
             accessibilityLabel={product.name}
             onError={() => setImageFailed(true)}
-            resizeMode="cover"
+            resizeMode={compact ? 'contain' : 'cover'}
             source={{ uri: imageUri }}
             style={styles.image}
           />
         ) : (
           <LinearGradient colors={gradients.imagePlaceholder} style={styles.placeholder}>
-            <AppIcon color={colors.primary} name="shopping-outline" size={30} />
+            <AppIcon color={colors.primary} name="shopping-outline" size={compact ? 24 : 30} />
           </LinearGradient>
         )}
         {product.discountPercent > 0 ? (
-          <View style={styles.discountBadge}>
+          <View style={[styles.discountBadge, compact && styles.discountBadgeCompact]}>
             <AppText color={colors.inverse} variant="micro">
               {`${product.discountPercent}% OFF`}
             </AppText>
           </View>
         ) : null}
-        <View style={styles.stockBadge}>
-          <Badge label={stock.label} size="sm" tone={stock.tone} />
-        </View>
+        {compact && stock.tone === 'success' ? null : (
+          <View style={[styles.stockBadge, compact && styles.stockBadgeCompact]}>
+            <Badge label={stock.label} size="sm" tone={stock.tone} />
+          </View>
+        )}
       </View>
 
+      {compact ? (
+        <View style={styles.bodyCompact}>
+          <AppText numberOfLines={1} style={styles.titleCompact} variant="bodyStrong">
+            {product.name}
+          </AppText>
+          <View style={styles.priceRowCompact}>
+            {hasComparePrice ? (
+              <AppText color={colors.muted} numberOfLines={1} style={styles.strikePrice} variant="caption">
+                {formatProductPrice(product.compareAtPrice, product.currency)}
+              </AppText>
+            ) : null}
+            <AppText color={colors.text} numberOfLines={1} style={styles.priceCompact} variant="bodyStrong">
+              {formatProductPrice(product.price, product.currency)}
+            </AppText>
+          </View>
+        </View>
+      ) : (
       <View style={[styles.body, horizontal && styles.bodyHorizontal]}>
         <AppText color={colors.primary} numberOfLines={1} style={styles.categoryText} variant="micro">
           {[product.brand, product.subcategoryName || product.categoryName]
@@ -123,7 +155,8 @@ export default function ProductCard({ product, onPress, horizontal = false, acti
           </View>
           <AppIcon color={colors.subtle} name="chevron-right" size={17} />
         </View>
-        </View>
+      </View>
+      )}
       </AppPressable>
       {actions ? <View style={styles.actionBar}>{actions}</View> : null}
     </View>
@@ -138,6 +171,11 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSubtle,
     overflow: 'hidden',
     ...shadows.sm,
+  },
+  cardCompact: {
+    borderRadius: radii.md,
+    backgroundColor: colors.surface,
+    ...shadows.none,
   },
   cardPress: {
     width: '100%',
@@ -162,10 +200,51 @@ const styles = StyleSheet.create({
     aspectRatio: 4 / 3,
     backgroundColor: colors.surfaceAlt,
   },
+  mediaCompact: {
+    aspectRatio: 1,
+    backgroundColor: colors.surfaceAlt,
+  },
   mediaHorizontal: {
     width: 128,
     aspectRatio: undefined,
     minHeight: 168,
+  },
+  discountBadgeCompact: {
+    top: spacing.xs,
+    left: spacing.xs,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radii.xs,
+  },
+  stockBadgeCompact: {
+    bottom: spacing.xs,
+    left: spacing.xs,
+  },
+  bodyCompact: {
+    paddingHorizontal: spacing.sm,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.sm + 2,
+    gap: 2,
+  },
+  titleCompact: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: '700',
+    letterSpacing: -0.1,
+  },
+  priceRowCompact: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    flexWrap: 'nowrap',
+    gap: 6,
+    marginTop: 1,
+  },
+  priceCompact: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '800',
+    letterSpacing: -0.25,
+    flexShrink: 1,
   },
   image: {
     width: '100%',

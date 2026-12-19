@@ -435,7 +435,12 @@ export default function ProductDetailScreen() {
                 </View>
               </View>
               <AppButton
-                onPress={() => router.push({ pathname: '/listing/[id]', params: { id: product.sellerUserId } })}
+                onPress={() => router.push({
+          pathname: '/listing/[id]',
+          params: {
+            id: product.shop?.listingId || product.shop?.businessListingId || product.sellerUserId,
+          },
+        })}
                 size="sm"
                 title="Shop Profile"
                 variant="outline"

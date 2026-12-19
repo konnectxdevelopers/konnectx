@@ -55,6 +55,7 @@ import {
   FilterChips,
   FilterGroup,
 } from './ExploreFilters';
+import useResponsive from '../../theme/useResponsive';
 
 const tabs = [
   { key: 'home', label: 'Home', icon: 'home-outline', activeIcon: 'home' },
@@ -154,6 +155,18 @@ const favoriteLabels = {
   freelance_project: 'Projects',
   business: 'Businesses',
   business_profile: 'Businesses',
+};
+
+const favoriteTypeLabels = {
+  service: 'Service',
+  product: 'Product',
+  professional: 'Professional',
+  professional_profile: 'Professional',
+  job: 'Job',
+  project: 'Project',
+  freelance_project: 'Project',
+  business: 'Business',
+  business_profile: 'Business',
 };
 
 function openFavorite(item) {
@@ -292,7 +305,12 @@ export default function CustomerDashboardScreen({
     error: null,
   });
   const { session } = useAuth();
+  const responsive = useResponsive();
   const isFocused = useIsFocused();
+  const productColumns = responsive.contentWidth >= 420 ? 3 : 2;
+  const productCardWidth = Math.floor(
+    (responsive.contentWidth - 10 * (productColumns - 1)) / productColumns
+  );
   const [favorites, setFavorites] = useState([]);
   const [favoritePagination, setFavoritePagination] = useState(null);
   const [favoritesLoadingMore, setFavoritesLoadingMore] = useState(false);
@@ -1987,13 +2005,19 @@ export default function CustomerDashboardScreen({
                 title="No products match these filters"
               />
             ) : null}
-            {!prodResult.loading && prodResult.items.map((prod) => (
-              <ProductCard
-                key={prod.id}
-                onPress={() => router.push(`/product/${prod.id}`)}
-                product={prod}
-              />
-            ))}
+            {!prodResult.loading && prodResult.items.length ? (
+              <View style={styles.productGrid}>
+                {prodResult.items.map((prod) => (
+                  <View key={prod.id} style={{ width: productCardWidth }}>
+                    <ProductCard
+                      compact
+                      onPress={() => router.push(`/product/${prod.id}`)}
+                      product={prod}
+                    />
+                  </View>
+                ))}
+              </View>
+            ) : null}
             {prodResult.pagination?.hasMore ? (
               <AppButton
                 loading={prodResult.loadingMore}
@@ -2189,6 +2213,7 @@ export default function CustomerDashboardScreen({
           actionLabel="View bookings"
           icon="calendar-check-outline"
           onAction={() => router.push('/service-bookings?view=customer')}
+          singleLineTitle
           subtitle="Track provider confirmation, appointment times, and changes to your service bookings."
           title="Manage service bookings"
         />
@@ -2198,6 +2223,7 @@ export default function CustomerDashboardScreen({
           actionLabel="View orders"
           icon="package-variant-closed"
           onAction={() => router.push('/orders')}
+          singleLineTitle
           subtitle="Review order items, seller updates, and payment status."
           title="Your product orders"
         />
@@ -2244,9 +2270,16 @@ export default function CustomerDashboardScreen({
                     <AppText variant="label" color={colors.text} numberOfLines={1}>
                       {item.title || 'Saved item'}
                     </AppText>
-                    <AppText variant="caption" color={item.isAvailable ? colors.muted : colors.warning}>
-                      {item.isAvailable ? 'Available' : 'Currently unavailable'}
-                    </AppText>
+                    <View style={styles.savedMetaRow}>
+                      <View style={styles.savedTypePill}>
+                        <AppText color={colors.primary} variant="micro">
+                          {favoriteTypeLabels[item.type] || 'Listing'}
+                        </AppText>
+                      </View>
+                      <AppText variant="caption" color={item.isAvailable ? colors.muted : colors.warning}>
+                        {item.isAvailable ? 'Available' : 'Currently unavailable'}
+                      </AppText>
+                    </View>
                   </AppPressable>
                   <AppButton
                     onPress={() => toggleFavorite(item.type, item.id)}
@@ -2335,6 +2368,11 @@ const styles = StyleSheet.create({
   stack: {
     gap: spacing.lg,
   },
+  productGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
   discoveryCard: {
     gap: spacing.sm,
   },
@@ -2398,6 +2436,17 @@ const styles = StyleSheet.create({
   savedCopy: {
     flex: 1,
     gap: spacing.xxs,
+  },
+  savedMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  savedTypePill: {
+    paddingHorizontal: spacing.xs + 2,
+    paddingVertical: 2,
+    borderRadius: radii.pill,
+    backgroundColor: colors.primarySoft,
   },
   heroWrap: {
     borderRadius: radii.xxl,
